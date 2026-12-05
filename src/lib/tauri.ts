@@ -1,0 +1,110 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open as dialogOpen, save as dialogSave } from "@tauri-apps/plugin-dialog";
+
+export type ProjectMeta = {
+  schemaVersion: number;
+  title: string;
+  author: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ChapterMeta = {
+  fileName: string;
+  title: string;
+  charCount: number;
+};
+
+export type Chapter = {
+  meta: ChapterMeta;
+  content: string;
+};
+
+export type WorkspaceState = {
+  lastProjectPath: string | null;
+  quickWritePath: string | null;
+};
+
+// --- プロジェクト系 ---
+
+export function createProject(path: string, title: string, author = "") {
+  return invoke<ProjectMeta>("create_project", { path, title, author });
+}
+
+export function openProject(path: string) {
+  return invoke<ProjectMeta>("open_project", { path });
+}
+
+export function saveProjectMeta(path: string, title: string, author: string) {
+  return invoke<ProjectMeta>("save_project_meta", { path, title, author });
+}
+
+export function listChapters(path: string) {
+  return invoke<ChapterMeta[]>("list_chapters", { path });
+}
+
+export function readChapter(path: string, fileName: string) {
+  return invoke<Chapter>("read_chapter", { path, fileName });
+}
+
+export function saveChapter(path: string, fileName: string, content: string) {
+  return invoke<ChapterMeta>("save_chapter", { path, fileName, content });
+}
+
+export function createChapter(path: string, title: string) {
+  return invoke<Chapter>("create_chapter", { path, title });
+}
+
+export function deleteChapter(path: string, fileName: string) {
+  return invoke<void>("delete_chapter", { path, fileName });
+}
+
+// --- Quick Write / 単一ファイル系 ---
+
+export function openSingleFile(path: string) {
+  return invoke<Chapter>("open_single_file", { path });
+}
+
+export function saveSingleFile(path: string, content: string) {
+  return invoke<number>("save_single_file", { path, content });
+}
+
+export function createSingleFile(path: string) {
+  return invoke<Chapter>("create_single_file", { path });
+}
+
+// --- ワークスペース状態 ---
+
+export function getWorkspaceState() {
+  return invoke<WorkspaceState>("get_workspace_state");
+}
+
+export function setWorkspaceState(state: WorkspaceState) {
+  return invoke<void>("set_workspace_state", { state });
+}
+
+// --- ダイアログ ---
+
+export async function pickProjectFolder(): Promise<string | null> {
+  const res = await dialogOpen({ directory: true, multiple: false });
+  if (typeof res !== "string") return null;
+  return res;
+}
+
+export async function pickOpenFile(): Promise<string | null> {
+  const res = await dialogOpen({
+    multiple: false,
+    filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
+  });
+  if (typeof res !== "string") return null;
+  return res;
+}
+
+export async function pickSaveFile(defaultName = "untitled.md"): Promise<string | null> {
+  const res = await dialogSave({
+    defaultPath: defaultName,
+    filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
+  });
+  if (typeof res !== "string") return null;
+  return res;
+}
