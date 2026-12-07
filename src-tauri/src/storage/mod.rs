@@ -5,7 +5,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::models::{
-    Chapter, ChapterMeta, EpubChapter, IdeaCard, PlotData, ProjectMeta, WorkspaceState,
+    Chapter, ChapterMeta, EpubChapter, HistoryEntry, IdeaCard, PlotData, ProjectMeta,
+    WorkspaceState,
 };
 
 /// プロジェクトフォルダの標準レイアウトを作成する。
@@ -100,6 +101,14 @@ pub fn write_chapter(dir: &Path, file_name: &str, content: &str) -> std::io::Res
         ));
     }
     let path = dir.join("chapters").join(file_name);
+    // 上書き前に現在の内容を履歴へ退避する（自動バックアップ）
+    if path.exists() {
+        if let Ok(current) = fs::read_to_string(&path) {
+            if current != content && !current.is_empty() {
+                let _ = write_history_snapshot(dir, file_name, &current);
+            }
+        }
+    }
     fs::write(path, content)?;
     let title = extract_title(content).unwrap_or_else(|| title_from_file_name(file_name));
     Ok(ChapterMeta {
@@ -377,6 +386,211 @@ pub fn write_epub(
     zip.finish()?;
     Ok(())
 }
+/// 章の現在内容を履歴（`.novel/history/`）へ保存する。同一章は最大20世代保持する。
+fn write_history_snapshot(dir: &Path, file_name: &str, content: &str) -> std::io::Result<()> {
+    let history_dir = dir.join(".novel").join("history");
+    fs::create_dir_all(&history_dir)?;
+    let stamp = crate::models::iso8601_now().replace(':', "-");
+    let entry_name = format!("{stamp}_{file_name}");
+    let entry_path = history_dir.join(&entry_name);
+    if entry_path.exists() {
+        return Ok(());
+    }
+    fs::write(&entry_path, content)?;
+
+    // 世代数制限: 古い順に削除する
+    let suffix = format!("_{file_name}");
+    let mut entries: Vec<String> = Vec::new();
+    for entry in fs::read_dir(&history_dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if entry.path().is_file() && name.ends_with(&suffix) {
+            entries.push(name);
+        }
+    }
+    entries.sort();
+    while entries.len() > 20 {
+        let oldest = entries.remove(0);
+        let _ = fs::remove_file(history_dir.join(oldest));
+    }
+    Ok(())
+}
+
+/// 指定章の履歴一覧を新しい順に返す。
+pub fn list_history(dir: &Path, file_name: &str) -> std::io::Result<Vec<HistoryEntry>> {
+    let history_dir = dir.join(".novel").join("history");
+    if !history_dir.exists() {
+        return Ok(Vec::new());
+    }
+    let suffix = format!("_{file_name}");
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(&history_dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        if !name.ends_with(&suffix) {
+            continue;
+        }
+        let stamp = name.split('_').next().unwrap_or_default();
+        // "2026-12-07T12-00-00.000Z" の '-' 区切り時刻を ':' へ戻す（日付部の '-' は維持）
+        let created_at = restore_timestamp(stamp);
+        entries.push(HistoryEntry {
+            size: entry.metadata().map(|m| m.len()).unwrap_or(0),
+            id: name,
+            file_name: file_name.to_string(),
+            created_at,
+        });
+    }
+    entries.sort_by(|a, b| b.id.cmp(&a.id));
+    Ok(entries)
+}
+
+fn restore_timestamp(stamp: &str) -> String {
+    // 日付(YYYY-MM-DD)と時刻(hh-mm-ss.mmmZ)を分けて、時刻側の '-' を ':' へ戻す
+    match stamp.split_once('T') {
+        Some((date, time)) => format!("{date}T{}", time.replace('-', ":")),
+        None => stamp.to_string(),
+    }
+}
+
+/// 履歴1件の内容を読み込む。
+pub fn read_history(dir: &Path, history_id: &str) -> std::io::Result<String> {
+    if history_id.contains('\\') || history_id.contains('/') || history_id.contains("..") {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "不正な履歴IDです",
+        ));
+    }
+    fs::read_to_string(dir.join(".novel").join("history").join(history_id))
+}
+
+/// 履歴を章へ復元する。復元前の現在内容も履歴に保存される。
+pub fn restore_history(
+    dir: &Path,
+    file_name: &str,
+    history_id: &str,
+) -> std::io::Result<ChapterMeta> {
+    let content = read_history(dir, history_id)?;
+    write_chapter(dir, file_name, &content)
+}
+
+/// プロジェクト内ファイル（`.novel/` を除く）の相対パス一覧を集める。
+fn collect_project_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    if !dir.exists() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let name = entry.file_name();
+        if dir == root && name == ".novel" {
+            continue;
+        }
+        if path.is_dir() {
+            collect_project_files(root, &path, out)?;
+        } else if path.is_file() {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn relative_slash_path(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| path.to_string_lossy().replace('\\', "/"))
+}
+
+/// 同期先が新しい（内容が異なり、同期先の更新時刻が新しい）ファイルの一覧を返す。
+pub fn list_sync_conflicts(source: &Path, target: &Path) -> std::io::Result<Vec<String>> {
+    let mut files = Vec::new();
+    collect_project_files(source, source, &mut files)?;
+    let mut conflicts = Vec::new();
+    for src_path in files {
+        let rel = match src_path.strip_prefix(source) {
+            Ok(r) => r.to_path_buf(),
+            Err(_) => continue,
+        };
+        let dst_path = target.join(&rel);
+        if !dst_path.is_file() {
+            continue;
+        }
+        let src_bytes = fs::read(&src_path)?;
+        let dst_bytes = fs::read(&dst_path)?;
+        if src_bytes == dst_bytes {
+            continue;
+        }
+        let src_mtime = fs::metadata(&src_path).and_then(|m| m.modified()).ok();
+        let dst_mtime = fs::metadata(&dst_path).and_then(|m| m.modified()).ok();
+        if let (Some(s), Some(d)) = (src_mtime, dst_mtime) {
+            if d > s {
+                conflicts.push(relative_slash_path(source, &src_path));
+            }
+        }
+    }
+    conflicts.sort();
+    Ok(conflicts)
+}
+
+/// プロジェクトを同期先フォルダへコピーする（`.novel/` は除外）。コピーしたファイル数を返す。
+pub fn sync_to_folder(source: &Path, target: &Path) -> std::io::Result<usize> {
+    fs::create_dir_all(target)?;
+    let source_canon = fs::canonicalize(source)?;
+    let target_canon = fs::canonicalize(target)?;
+    if target_canon.starts_with(&source_canon) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "同期先フォルダがプロジェクト内部にあります",
+        ));
+    }
+    let mut files = Vec::new();
+    collect_project_files(source, source, &mut files)?;
+    let mut count = 0;
+    for src_path in files {
+        let rel = src_path.strip_prefix(source).map_err(std::io::Error::other)?;
+        let dst_path = target.join(rel);
+        if let Some(parent) = dst_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::copy(&src_path, &dst_path)?;
+        count += 1;
+    }
+    Ok(count)
+}
+
+/// 同期先フォルダから指定ファイルを取り込む（同期先優先の解決用）。
+pub fn import_from_folder(
+    source: &Path,
+    target: &Path,
+    rel_paths: &[String],
+) -> std::io::Result<usize> {
+    let mut count = 0;
+    for rel in rel_paths {
+        let normalized = rel.replace('\\', "/");
+        if normalized.starts_with('/')
+            || normalized.split('/').any(|seg| seg == ".." || seg.is_empty())
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "不正なファイルパスです",
+            ));
+        }
+        let src_path = target.join(&normalized);
+        if !src_path.is_file() {
+            continue;
+        }
+        let dst_path = source.join(&normalized);
+        if let Some(parent) = dst_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::copy(&src_path, &dst_path)?;
+        count += 1;
+    }
+    Ok(count)
+}
 /// Markdown 本文から最初の `# 見出し` をタイトルとして抽出する。
 fn extract_title(content: &str) -> Option<String> {
     content.lines().find_map(|line| {
@@ -567,6 +781,59 @@ mod tests {
         assert!(chapter.contains("<strong>"));
 
         fs::remove_dir_all(&dir).unwrap();
+    }
+    #[test]
+    fn test_history_snapshot_and_restore() {
+        let dir = temp_dir("history");
+        create_project_structure(&dir, &ProjectMeta::default()).unwrap();
+        write_chapter(&dir, "001_a.md", "v1").unwrap();
+        write_chapter(&dir, "001_a.md", "v2").unwrap();
+
+        let history = list_history(&dir, "001_a.md").unwrap();
+        assert_eq!(history.len(), 1);
+        assert_eq!(read_history(&dir, &history[0].id).unwrap(), "v1");
+
+        let meta = restore_history(&dir, "001_a.md", &history[0].id).unwrap();
+        assert_eq!(meta.file_name, "001_a.md");
+        assert_eq!(read_chapter(&dir, "001_a.md").unwrap().content, "v1");
+        // 復元前の v2 も履歴に残る
+        assert_eq!(list_history(&dir, "001_a.md").unwrap().len(), 2);
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn test_sync_folder() {
+        let src = temp_dir("sync-src");
+        let dst = temp_dir("sync-dst");
+        create_project_structure(&src, &ProjectMeta::default()).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        write_chapter(&src, "001_a.md", "local").unwrap();
+
+        let count = sync_to_folder(&src, &dst).unwrap();
+        assert!(count >= 1);
+        assert_eq!(
+            fs::read_to_string(dst.join("chapters").join("001_a.md")).unwrap(),
+            "local"
+        );
+
+        // 同期先を変更（少し待って更新時刻を新しくする）
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        fs::write(dst.join("chapters").join("001_a.md"), "remote").unwrap();
+        let conflicts = list_sync_conflicts(&src, &dst).unwrap();
+        assert_eq!(conflicts, vec!["chapters/001_a.md".to_string()]);
+
+        let imported = import_from_folder(&src, &dst, &conflicts).unwrap();
+        assert_eq!(imported, 1);
+        assert_eq!(read_chapter(&src, "001_a.md").unwrap().content, "remote");
+        // 内容が一致したので競合は解消される
+        assert!(list_sync_conflicts(&src, &dst).unwrap().is_empty());
+
+        // プロジェクト内部への同期は拒否される
+        assert!(sync_to_folder(&src, &src.join("inside")).is_err());
+
+        fs::remove_dir_all(&src).unwrap();
+        fs::remove_dir_all(&dst).unwrap();
     }
     #[test]
     fn test_reorder_chapters() {

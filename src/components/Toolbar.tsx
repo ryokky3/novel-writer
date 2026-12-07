@@ -3,6 +3,8 @@ import { useCurrentEditor } from "@tiptap/react";
 import { useEditorStore } from "../stores/editorStore";
 import * as tauri from "../lib/tauri";
 import { ExportDialog } from "./export/ExportDialog";
+import { SearchDialog } from "./search/SearchDialog";
+import { SyncDialog } from "./sync/SyncDialog";
 
 // 単語境界（空白・句読点・括弧類などの記号）
 const WORD_BOUNDARY = /[\s\p{P}]/u;
@@ -31,6 +33,8 @@ export function Toolbar() {
   const [showProjectDialog, setShowProjectDialog] = useState(false);
   const [showPlotDialog, setShowPlotDialog] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+  const [showSync, setShowSync] = useState(false);
   const [projectTitle, setProjectTitle] = useState("");
   const [projectAuthor, setProjectAuthor] = useState("");
   const [rubyText, setRubyText] = useState("");
@@ -294,6 +298,20 @@ export function Toolbar() {
 
         <div className="flex items-center gap-2">
           <button
+            onClick={() => setShowSearch(true)}
+            className="px-3 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
+            title="全文検索"
+          >
+            検索
+          </button>
+          <button
+            onClick={() => setShowSync(true)}
+            className="px-3 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
+            title="フォルダ同期（競合解決つき）"
+          >
+            同期
+          </button>
+          <button
             onClick={() => setShowExport(true)}
             className="px-3 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
             title="書き出し（Pixiv記法/青空文庫/EPUB/PDFなど）"
@@ -335,6 +353,8 @@ export function Toolbar() {
       </header>
 
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
+      {showSearch && <SearchDialog onClose={() => setShowSearch(false)} />}
+      {showSync && <SyncDialog onClose={() => setShowSync(false)} />}
 
       {showPlotDialog && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">

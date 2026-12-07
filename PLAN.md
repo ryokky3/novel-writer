@@ -276,12 +276,12 @@ MyNovel/
 
 ### Phase 5: 同期・仕上げ（2週間）
 
-- [ ] クラウド同期アダプタ（Google Drive/Dropbox）
-- [ ] 競合解決UI
-- [ ] 全文検索
-- [ ] 自動バックアップ・履歴
-- [ ] インストーラー作成（Windows/macOS/Linux）
-- [ ] ドキュメント・README
+- [x] クラウド同期アダプタ（Google Drive/Dropbox等の同期フォルダへコピー）
+- [x] 競合解決UI
+- [x] 全文検索
+- [x] 自動バックアップ・履歴
+- [x] インストーラー作成（Windows/macOS/Linux）
+- [x] ドキュメント・README
 
 **合計：約14週間（3.5ヶ月）**
 

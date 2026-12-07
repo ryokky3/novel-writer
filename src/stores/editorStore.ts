@@ -54,6 +54,10 @@ export type EditorState = {
   // --- Phase 3: アイデアボード ---
   ideas: tauri.IdeaCard[];
 
+  // --- Phase 5: 同期・検索ジャンプ ---
+  syncFolder: string | null;
+  pendingJump: { fileName: string; query: string } | null;
+
   // --- アクション ---
   setMode: (mode: Mode) => void;
   setStatusMessage: (msg: string) => void;
@@ -95,6 +99,9 @@ export type EditorState = {
   updateIdea: (id: string, patch: Partial<tauri.IdeaCard>) => void;
   deleteIdea: (id: string) => void;
   promoteIdea: (id: string) => Promise<void>;
+  setSyncFolder: (path: string | null) => void;
+  setPendingJump: (jump: { fileName: string; query: string }) => void;
+  clearPendingJump: () => void;
 
   // Quick Write
   newQuickWrite: () => void;
@@ -232,6 +239,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   characterCandidates: [],
   foreshadowingCandidates: [],
   ideas: [],
+  syncFolder:
+    typeof window !== "undefined" ? localStorage.getItem("novel-writer:syncFolder") : null,
+  pendingJump: null,
 
   setMode: (mode) => set({ mode, activeView: "write" }),
   setStatusMessage: (msg) => set({ statusMessage: msg }),
@@ -602,6 +612,20 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       set({ statusMessage: `アイデアの昇格に失敗しました: ${String(e)}` });
     }
   },
+
+  setSyncFolder: (path) => {
+    try {
+      if (path) localStorage.setItem("novel-writer:syncFolder", path);
+      else localStorage.removeItem("novel-writer:syncFolder");
+    } catch {
+      // ignore
+    }
+    set({ syncFolder: path });
+  },
+
+  setPendingJump: (jump) => set({ pendingJump: jump }),
+
+  clearPendingJump: () => set({ pendingJump: null }),
 
   // ---------- Quick Write ----------
   newQuickWrite: () =>

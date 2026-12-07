@@ -151,6 +151,43 @@ export function exportEpub(
   return invoke<void>("export_epub", { path, title, author, chapters });
 }
 
+// --- Phase 5: 履歴・フォルダ同期 ---
+
+export type HistoryEntry = {
+  id: string;
+  fileName: string;
+  createdAt: string;
+  size: number;
+};
+
+export function listHistory(path: string, fileName: string) {
+  return invoke<HistoryEntry[]>("list_history", { path, fileName });
+}
+
+export function readHistory(path: string, historyId: string) {
+  return invoke<string>("read_history", { path, historyId });
+}
+
+export function restoreHistory(path: string, fileName: string, historyId: string) {
+  return invoke<ChapterMeta>("restore_history", { path, fileName, historyId });
+}
+
+export function getSyncConflicts(sourcePath: string, targetPath: string) {
+  return invoke<string[]>("get_sync_conflicts", { sourcePath, targetPath });
+}
+
+export function syncToFolder(sourcePath: string, targetPath: string) {
+  return invoke<number>("sync_to_folder", { sourcePath, targetPath });
+}
+
+export function importFromSyncFolder(
+  sourcePath: string,
+  targetPath: string,
+  relPaths: string[],
+) {
+  return invoke<number>("import_from_sync_folder", { sourcePath, targetPath, relPaths });
+}
+
 // --- Quick Write / 単一ファイル系 ---
 
 export function openSingleFile(path: string) {

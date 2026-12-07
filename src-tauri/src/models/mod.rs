@@ -175,6 +175,20 @@ pub struct IdeaCard {
     pub status: String,
 }
 
+/// 自動バックアップ履歴の1件（Phase 5）。実体は `.novel/history/` 配下のファイル。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry {
+    /// 履歴ファイル名（例: 2026-12-07T12-00-00.000Z_001_first.md）
+    pub id: String,
+    /// 対象の章ファイル名
+    pub file_name: String,
+    /// 保存日時（ISO 8601）
+    pub created_at: String,
+    /// サイズ（バイト）
+    pub size: u64,
+}
+
 /// EPUB の章データ（Phase 4）。タイトルとMarkdown本文を持つ。
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
