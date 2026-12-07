@@ -20,6 +20,52 @@ export type Chapter = {
   content: string;
 };
 
+// --- Phase 2: プロット管理 ---
+
+export type PlotCharacter = {
+  id: string;
+  name: string;
+  role: string;
+  description: string;
+  appearanceChapters: string[];
+  tags: string[];
+};
+
+export type PlotScene = {
+  id: string;
+  title: string;
+  chapterFile: string | null;
+  summary: string;
+  characterIds: string[];
+  location: string;
+  timeframe: string;
+};
+
+export type PlotForeshadowing = {
+  id: string;
+  title: string;
+  description: string;
+  status: string; // "unresolved" | "resolved"
+  chapterPlanted: string | null;
+  chapterResolved: string | null;
+  tags: string[];
+};
+
+export type PlotRelationship = {
+  id: string;
+  fromId: string;
+  toId: string;
+  label: string;
+  description: string;
+};
+
+export type PlotData = {
+  characters: PlotCharacter[];
+  scenes: PlotScene[];
+  foreshadowings: PlotForeshadowing[];
+  relationships: PlotRelationship[];
+};
+
 export type WorkspaceState = {
   lastProjectPath: string | null;
   quickWritePath: string | null;
@@ -57,6 +103,18 @@ export function createChapter(path: string, title: string) {
 
 export function deleteChapter(path: string, fileName: string) {
   return invoke<void>("delete_chapter", { path, fileName });
+}
+
+export function reorderChapters(path: string, fileNames: string[]) {
+  return invoke<ChapterMeta[]>("reorder_chapters", { path, fileNames });
+}
+
+export function getPlotData(path: string) {
+  return invoke<PlotData>("get_plot_data", { path });
+}
+
+export function savePlotData(path: string, data: PlotData) {
+  return invoke<void>("save_plot_data", { path, data });
 }
 
 // --- Quick Write / 単一ファイル系 ---

@@ -5,6 +5,7 @@ import { Toolbar } from "./components/Toolbar";
 import { Sidebar } from "./components/Sidebar";
 import { Editor } from "./components/Editor";
 import { StatusBar } from "./components/StatusBar";
+import { PlotBoard } from "./components/plot/PlotBoard";
 import { useEditorStore } from "./stores/editorStore";
 import * as tauri from "./lib/tauri";
 
@@ -13,6 +14,7 @@ function App() {
   const openProject = useEditorStore((s) => s.openProject);
   const darkMode = useEditorStore((s) => s.darkMode);
   const focusMode = useEditorStore((s) => s.focusMode);
+  const activeView = useEditorStore((s) => s.activeView);
   const mode = useEditorStore((s) => s.mode);
   const quickWriteContent = useEditorStore((s) => s.quickWriteContent);
   const activeChapterContent = useEditorStore((s) => s.activeChapterContent);
@@ -96,8 +98,13 @@ function App() {
       <div className="h-full flex flex-col bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100">
         <Toolbar />
         <div className="flex-1 flex min-h-0">
-          {!focusMode && <Sidebar />}
-          <Editor editor={editor} />
+          {!focusMode && activeView !== "plot" && <Sidebar />}
+          <div
+            className={`flex-1 flex min-w-0 ${activeView === "plot" ? "hidden" : ""}`}
+          >
+            <Editor editor={editor} />
+          </div>
+          {activeView === "plot" && <PlotBoard />}
         </div>
         {!focusMode && <StatusBar />}
       </div>

@@ -1,5 +1,14 @@
 import { create } from "zustand";
 import * as tauri from "../lib/tauri";
+import {
+  extractCharacterCandidates,
+  extractForeshadowingCandidates,
+  generateScenes,
+  templateScenes,
+  type ChapterText,
+  type CharacterCandidate,
+  type ForeshadowingCandidate,
+} from "../lib/plotGenerate";
 
 export type Mode = "quick-write" | "project";
 
@@ -32,6 +41,16 @@ export type EditorState = {
   charGoal: number | null;
   darkMode: boolean;
 
+  // --- Phase 2: プロット管理（オプション） ---
+  plotEnabled: boolean;
+  activeView: "write" | "plot";
+  characters: tauri.PlotCharacter[];
+  scenes: tauri.PlotScene[];
+  foreshadowings: tauri.PlotForeshadowing[];
+  relationships: tauri.PlotRelationship[];
+  characterCandidates: CharacterCandidate[];
+  foreshadowingCandidates: ForeshadowingCandidate[];
+
   // --- アクション ---
   setMode: (mode: Mode) => void;
   setStatusMessage: (msg: string) => void;
@@ -41,6 +60,31 @@ export type EditorState = {
   toggleFocusMode: () => void;
   setCharGoal: (n: number | null) => void;
   toggleDarkMode: () => void;
+
+  // Phase 2 アクション
+  setPlotEnabled: (v: boolean) => void;
+  setActiveView: (v: "write" | "plot") => void;
+  loadPlot: (path: string) => Promise<void>;
+  addCharacter: (c: tauri.PlotCharacter) => void;
+  updateCharacter: (id: string, patch: Partial<tauri.PlotCharacter>) => void;
+  deleteCharacter: (id: string) => void;
+  addScene: (s: tauri.PlotScene) => void;
+  updateScene: (id: string, patch: Partial<tauri.PlotScene>) => void;
+  deleteScene: (id: string) => void;
+  addForeshadowing: (f: tauri.PlotForeshadowing) => void;
+  updateForeshadowing: (id: string, patch: Partial<tauri.PlotForeshadowing>) => void;
+  deleteForeshadowing: (id: string) => void;
+  addRelationship: (r: tauri.PlotRelationship) => void;
+  deleteRelationship: (id: string) => void;
+  reorderChapters: (orderedFileNames: string[]) => Promise<void>;
+  generateCharacterCandidates: () => Promise<void>;
+  approveCharacterCandidate: (name: string) => void;
+  dismissCharacterCandidate: (name: string) => void;
+  generateSceneDrafts: () => Promise<void>;
+  applyTemplate: (templateId: string) => void;
+  generateForeshadowingCandidates: () => Promise<void>;
+  approveForeshadowingCandidate: (index: number) => void;
+  dismissForeshadowingCandidate: (index: number) => void;
 
   // Quick Write
   newQuickWrite: () => void;
@@ -62,6 +106,63 @@ function countChars(content: string): number {
   return content.replace(/\s/g, "").length;
 }
 
+
+/** プロットエンティティ用のIDを生成する。 */
+export function newId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+function currentPlotData(s: EditorState): tauri.PlotData {
+  return {
+    characters: s.characters,
+    scenes: s.scenes,
+    foreshadowings: s.foreshadowings,
+    relationships: s.relationships,
+  };
+}
+
+let plotSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPlot: { path: string; data: tauri.PlotData } | null = null;
+
+/** プロット保存をデバウンスする（連続編集でファイル書き込みを間引く）。 */
+function persistPlotSoon(
+  path: string,
+  data: tauri.PlotData,
+  onError: (msg: string) => void,
+) {
+  pendingPlot = { path, data };
+  if (plotSaveTimer) clearTimeout(plotSaveTimer);
+  plotSaveTimer = setTimeout(() => {
+    const pending = pendingPlot;
+    pendingPlot = null;
+    plotSaveTimer = null;
+    if (!pending) return;
+    void tauri
+      .savePlotData(pending.path, pending.data)
+      .catch((e) => onError(`プロット保存失敗: ${String(e)}`));
+  }, 800);
+}
+
+/** 全章テキストを読み込む（逆生成用）。 */
+async function readAllChapterTexts(
+  path: string,
+  chapters: tauri.ChapterMeta[],
+): Promise<ChapterText[]> {
+  const results: ChapterText[] = [];
+  for (const ch of chapters) {
+    try {
+      const full = await tauri.readChapter(path, ch.fileName);
+      results.push({ fileName: ch.fileName, title: full.meta.title, content: full.content });
+    } catch {
+      // 読めなかった章はスキップする
+    }
+  }
+  return results;
+}
 export const useEditorStore = create<EditorState>((set, get) => ({
   mode: "quick-write",
 
@@ -90,7 +191,17 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       (localStorage.getItem("novel-writer:dark") === null &&
         window.matchMedia("(prefers-color-scheme: dark)").matches)),
 
-  setMode: (mode) => set({ mode }),
+  plotEnabled:
+    typeof window !== "undefined" && localStorage.getItem("novel-writer:plot") === "1",
+  activeView: "write",
+  characters: [],
+  scenes: [],
+  foreshadowings: [],
+  relationships: [],
+  characterCandidates: [],
+  foreshadowingCandidates: [],
+
+  setMode: (mode) => set({ mode, activeView: "write" }),
   setStatusMessage: (msg) => set({ statusMessage: msg }),
 
   toggleVertical: () => set((s) => ({ verticalWriting: !s.verticalWriting })),
@@ -106,6 +217,291 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       }
       return { darkMode: next };
     }),
+  // ---------- Phase 2: プロット管理 ----------
+
+  setPlotEnabled: (v) => {
+    try {
+      localStorage.setItem("novel-writer:plot", v ? "1" : "0");
+    } catch {
+      // ignore
+    }
+    set(v ? { plotEnabled: true } : { plotEnabled: false, activeView: "write" });
+    const path = get().projectPath;
+    if (v && path) void get().loadPlot(path);
+  },
+
+  setActiveView: (v) => set({ activeView: v }),
+
+  loadPlot: async (path) => {
+    try {
+      const data = await tauri.getPlotData(path);
+      set({
+        characters: data.characters ?? [],
+        scenes: data.scenes ?? [],
+        foreshadowings: data.foreshadowings ?? [],
+        relationships: data.relationships ?? [],
+        characterCandidates: [],
+        foreshadowingCandidates: [],
+      });
+    } catch (e) {
+      set({ statusMessage: `プロット読み込み失敗: ${String(e)}` });
+    }
+  },
+
+  addCharacter: (c) => {
+    const s = get();
+    set({ characters: [...s.characters, c] });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  updateCharacter: (id, patch) => {
+    const s = get();
+    set({ characters: s.characters.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  deleteCharacter: (id) => {
+    const s = get();
+    set({
+      characters: s.characters.filter((c) => c.id !== id),
+      relationships: s.relationships.filter((r) => r.fromId !== id && r.toId !== id),
+      scenes: s.scenes.map((sc) => ({
+        ...sc,
+        characterIds: sc.characterIds.filter((cid) => cid !== id),
+      })),
+    });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  addScene: (sc) => {
+    const s = get();
+    set({ scenes: [...s.scenes, sc] });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  updateScene: (id, patch) => {
+    const s = get();
+    set({ scenes: s.scenes.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  deleteScene: (id) => {
+    const s = get();
+    set({ scenes: s.scenes.filter((x) => x.id !== id) });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  addForeshadowing: (f) => {
+    const s = get();
+    set({ foreshadowings: [...s.foreshadowings, f] });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  updateForeshadowing: (id, patch) => {
+    const s = get();
+    set({
+      foreshadowings: s.foreshadowings.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+    });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  deleteForeshadowing: (id) => {
+    const s = get();
+    set({ foreshadowings: s.foreshadowings.filter((x) => x.id !== id) });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  addRelationship: (r) => {
+    const s = get();
+    set({ relationships: [...s.relationships, r] });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  deleteRelationship: (id) => {
+    const s = get();
+    set({ relationships: s.relationships.filter((x) => x.id !== id) });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  reorderChapters: async (orderedFileNames) => {
+    const s = get();
+    if (!s.projectPath || orderedFileNames.length === 0) return;
+    try {
+      const metas = await tauri.reorderChapters(s.projectPath, orderedFileNames);
+      const renameMap = new Map<string, string>(
+        orderedFileNames.map((oldName, i) => [oldName, metas[i]?.fileName ?? oldName]),
+      );
+      const mapFile = (f: string | null) => (f ? (renameMap.get(f) ?? f) : f);
+      const st = get();
+      set({
+        chapters: metas,
+        activeChapterFile: st.activeChapterFile
+          ? (renameMap.get(st.activeChapterFile) ?? st.activeChapterFile)
+          : null,
+        scenes: st.scenes.map((sc) => ({ ...sc, chapterFile: mapFile(sc.chapterFile) })),
+        foreshadowings: st.foreshadowings.map((f) => ({
+          ...f,
+          chapterPlanted: mapFile(f.chapterPlanted),
+          chapterResolved: mapFile(f.chapterResolved),
+        })),
+        characters: st.characters.map((c) => ({
+          ...c,
+          appearanceChapters: c.appearanceChapters.map((f) => renameMap.get(f) ?? f),
+        })),
+        statusMessage: "章の並び替えを保存しました",
+      });
+      const st2 = get();
+      if (st2.projectPath) {
+        persistPlotSoon(st2.projectPath, currentPlotData(st2), (msg) =>
+          set({ statusMessage: msg }),
+        );
+      }
+    } catch (e) {
+      set({ statusMessage: `章の並び替え失敗: ${String(e)}` });
+    }
+  },
+
+  generateCharacterCandidates: async () => {
+    const s = get();
+    if (!s.projectPath) return;
+    const texts = await readAllChapterTexts(s.projectPath, s.chapters);
+    const candidates = extractCharacterCandidates(
+      texts,
+      s.characters.map((c) => c.name),
+    );
+    set({
+      characterCandidates: candidates,
+      statusMessage: `キャラ候補を ${candidates.length} 件検出しました`,
+    });
+  },
+
+  approveCharacterCandidate: (name) => {
+    const s = get();
+    const candidate = s.characterCandidates.find((c) => c.name === name);
+    if (!candidate) return;
+    get().addCharacter({
+      id: newId(),
+      name: candidate.name,
+      role: "その他",
+      description: "",
+      appearanceChapters: [...candidate.chapterFiles],
+      tags: [],
+    });
+    set({
+      characterCandidates: s.characterCandidates.filter((c) => c.name !== name),
+      statusMessage: `キャラクターを追加しました: ${name}`,
+    });
+  },
+
+  dismissCharacterCandidate: (name) => {
+    set({
+      characterCandidates: get().characterCandidates.filter((c) => c.name !== name),
+    });
+  },
+
+  generateSceneDrafts: async () => {
+    const s = get();
+    if (!s.projectPath) return;
+    const texts = await readAllChapterTexts(s.projectPath, s.chapters);
+    const existingFiles = s.scenes
+      .map((sc) => sc.chapterFile)
+      .filter((f): f is string => Boolean(f));
+    const drafts = generateScenes(texts, existingFiles);
+    if (drafts.length === 0) {
+      set({ statusMessage: "追加するシーンはありません（全章にシーンがあります）" });
+      return;
+    }
+    const newScenes: tauri.PlotScene[] = drafts.map((d) => ({
+      id: newId(),
+      title: d.title,
+      chapterFile: d.chapterFile,
+      summary: d.summary,
+      characterIds: [],
+      location: "",
+      timeframe: "",
+    }));
+    set({ scenes: [...get().scenes, ...newScenes] });
+    persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    set({ statusMessage: `シーンを ${newScenes.length} 件自動生成しました` });
+  },
+
+  applyTemplate: (templateId) => {
+    const s = get();
+    const drafts = templateScenes(templateId);
+    if (drafts.length === 0) return;
+    const newScenes: tauri.PlotScene[] = drafts.map((d) => ({
+      id: newId(),
+      title: d.title,
+      chapterFile: null,
+      summary: d.summary,
+      characterIds: [],
+      location: "",
+      timeframe: "",
+    }));
+    set({ scenes: [...s.scenes, ...newScenes] });
+    if (s.projectPath) {
+      persistPlotSoon(s.projectPath, currentPlotData(get()), (msg) => set({ statusMessage: msg }));
+    }
+    set({ statusMessage: `テンプレートを適用しました: ${newScenes.length}件のシーンを追加` });
+  },
+
+  generateForeshadowingCandidates: async () => {
+    const s = get();
+    if (!s.projectPath) return;
+    const texts = await readAllChapterTexts(s.projectPath, s.chapters);
+    const candidates = extractForeshadowingCandidates(texts);
+    set({
+      foreshadowingCandidates: candidates,
+      statusMessage: `伏線候補を ${candidates.length} 件検出しました`,
+    });
+  },
+
+  approveForeshadowingCandidate: (index) => {
+    const s = get();
+    const candidate = s.foreshadowingCandidates[index];
+    if (!candidate) return;
+    get().addForeshadowing({
+      id: newId(),
+      title: candidate.title,
+      description: candidate.description,
+      status: "unresolved",
+      chapterPlanted: candidate.chapterFile || null,
+      chapterResolved: null,
+      tags: [],
+    });
+    set({
+      foreshadowingCandidates: s.foreshadowingCandidates.filter((_, i) => i !== index),
+      statusMessage: "伏線を追加しました",
+    });
+  },
+
+  dismissForeshadowingCandidate: (index) => {
+    set({
+      foreshadowingCandidates: get().foreshadowingCandidates.filter((_, i) => i !== index),
+    });
+  },
 
   // ---------- Quick Write ----------
   newQuickWrite: () =>
@@ -234,6 +630,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         lastProjectPath: path,
         quickWritePath: get().quickWritePath,
       });
+      if (get().plotEnabled) await get().loadPlot(path);
     } catch (e) {
       set({ statusMessage: `プロジェクトを開けません: ${String(e)}` });
     }

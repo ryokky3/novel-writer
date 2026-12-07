@@ -20,10 +20,15 @@ export function Toolbar() {
   const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
   const darkMode = useEditorStore((s) => s.darkMode);
   const toggleDarkMode = useEditorStore((s) => s.toggleDarkMode);
+  const plotEnabled = useEditorStore((s) => s.plotEnabled);
+  const setPlotEnabled = useEditorStore((s) => s.setPlotEnabled);
+  const activeView = useEditorStore((s) => s.activeView);
+  const setActiveView = useEditorStore((s) => s.setActiveView);
 
   const { editor } = useCurrentEditor();
 
   const [showProjectDialog, setShowProjectDialog] = useState(false);
+  const [showPlotDialog, setShowPlotDialog] = useState(false);
   const [projectTitle, setProjectTitle] = useState("");
   const [projectAuthor, setProjectAuthor] = useState("");
   const [rubyText, setRubyText] = useState("");
@@ -243,6 +248,20 @@ export function Toolbar() {
           <button onClick={toggleDarkMode} className={toggleClass(darkMode)} title="ダークモードの切替">
             ダーク
           </button>
+          <button
+            onClick={() => {
+              if (!plotEnabled) setShowPlotDialog(true);
+              else setActiveView(activeView === "plot" ? "write" : "plot");
+            }}
+            className={toggleClass(plotEnabled && activeView === "plot")}
+            title="プロット管理の表示/非表示"
+          >
+            {plotEnabled
+              ? activeView === "plot"
+                ? "執筆に戻る"
+                : "プロット"
+              : "プロットを有効化"}
+          </button>
           <span className="mx-1 h-4 w-px bg-gray-300 dark:bg-gray-600" aria-hidden="true" />
           <input
             className="w-24 px-2 py-1 text-xs border rounded dark:bg-gray-700 dark:border-gray-600"
@@ -299,6 +318,36 @@ export function Toolbar() {
         </div>
       </header>
 
+      {showPlotDialog && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-96 space-y-3">
+            <h3 className="font-semibold">プロット機能を有効化しますか？</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              章立てツリー・シーンカード・キャラクター・相関図・伏線管理などの
+              プロット管理を使えるようにします。有効化しない場合は、執筆のみの
+              シンプルな画面のままです。あとから無効化もできます。
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setShowPlotDialog(false)}
+                className="px-3 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700"
+              >
+                キャンセル
+              </button>
+              <button
+                onClick={() => {
+                  setShowPlotDialog(false);
+                  setPlotEnabled(true);
+                  setActiveView("plot");
+                }}
+                className="px-3 py-1 text-xs rounded bg-blue-600 text-white"
+              >
+                有効化する
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {showProjectDialog && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-96 space-y-3">

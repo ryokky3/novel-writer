@@ -72,6 +72,93 @@ pub struct WorkspaceState {
     pub quick_write_path: Option<String>,
 }
 
+/// キャラクター（Phase 2: プロット管理）。`plot/characters.json` に保存する。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PlotCharacter {
+    pub id: String,
+    pub name: String,
+    /// 役割（主人公 / 脇役 / 敵役 など自由文字列）
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub description: String,
+    /// 登場する章ファイル名の一覧
+    #[serde(default)]
+    pub appearance_chapters: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+/// シーンカード（Phase 2）。`plot/scenes.json` に保存する。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PlotScene {
+    pub id: String,
+    pub title: String,
+    /// 紐づく章ファイル名（任意）
+    #[serde(default)]
+    pub chapter_file: Option<String>,
+    #[serde(default)]
+    pub summary: String,
+    /// 登場キャラクターIDの一覧
+    #[serde(default)]
+    pub character_ids: Vec<String>,
+    #[serde(default)]
+    pub location: String,
+    /// 物語内時間（自由文字列）
+    #[serde(default)]
+    pub timeframe: String,
+}
+
+/// 伏線（Phase 2）。`plot/foreshadowing.json` に保存する。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PlotForeshadowing {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    /// 状態: "unresolved"（未回収）/ "resolved"（回収済み）
+    #[serde(default)]
+    pub status: String,
+    /// 伏線を張った章ファイル名（任意）
+    #[serde(default)]
+    pub chapter_planted: Option<String>,
+    /// 回収した章ファイル名（任意）
+    #[serde(default)]
+    pub chapter_resolved: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+/// キャラクター間の関係（Phase 2: 相関図）。`plot/relationships.json` に保存する。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PlotRelationship {
+    pub id: String,
+    pub from_id: String,
+    pub to_id: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+/// プロット関連データをまとめた DTO。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PlotData {
+    #[serde(default)]
+    pub characters: Vec<PlotCharacter>,
+    #[serde(default)]
+    pub scenes: Vec<PlotScene>,
+    #[serde(default)]
+    pub foreshadowings: Vec<PlotForeshadowing>,
+    #[serde(default)]
+    pub relationships: Vec<PlotRelationship>,
+}
+
 /// UTC現在時刻を ISO 8601 形式（ミリ秒精度）で返す。
 fn iso8601_now() -> String {
     let now = std::time::SystemTime::now()
