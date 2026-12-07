@@ -3,13 +3,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   buildExportText,
   countExportChars,
-  demoteHeadings,
   loadExportProfiles,
   rubyToAozora,
   rubyToPixiv,
   saveExportProfiles,
   stripRuby,
   toAozora,
+  toPixivInline,
   toPlainText,
   type ExportChapterInput,
   type ExportProfile,
@@ -19,7 +19,7 @@ const chapters: ExportChapterInput[] = [
   {
     fileName: "001_prologue.md",
     title: "序章",
-    content: "# 序章\n\n彼は<ruby>鍵<rt>かぎ</rt></ruby>を握った。**決意**が固まった。",
+    content: "# 序章\n\n彼は<ruby>鍵<rt>かぎ</rt></ruby>を握った。**決意**と*希望*が固まった。",
   },
   {
     fileName: "002_chapter.md",
@@ -29,7 +29,7 @@ const chapters: ExportChapterInput[] = [
 ];
 
 const project = { title: "テスト小説", author: "作者名" };
-const opts = { includeHeader: true, includeToc: true, keepRuby: true };
+const opts = { includeHeader: true, keepRuby: true };
 
 describe("Pixiv記法エクスポータ", () => {
   it("ルビを [[rb:漢字 > かんじ]] 形式に変換する", () => {
@@ -38,18 +38,28 @@ describe("Pixiv記法エクスポータ", () => {
     );
   });
 
-  it("作品タイトル(#)・[toc]・章見出し(##)・[page]を含む本文を作る", () => {
+  it("作品タイトル・[newpage]・[chapter:]・新記法の装飾を含む本文を作る", () => {
     const text = buildExportText("pixiv", project, chapters, opts);
     expect(text).toContain("# テスト小説");
-    expect(text).toContain("[toc]");
-    expect(text).toContain("## 序章");
-    expect(text).toContain("## 第一章");
-    expect(text).toContain("[page]");
+    expect(text).toContain("[newpage]");
+    expect(text).toContain("[chapter:序章]");
+    expect(text).toContain("[chapter:第一章]");
     expect(text).toContain("[[rb:鍵 > かぎ]]");
+    expect(text).toContain("[b:決意]");
+    expect(text).toContain("[i:希望]");
+    expect(text).not.toContain("[toc]");
+    expect(text).not.toContain("[page]");
   });
 
-  it("見出しを1段階深くする", () => {
-    expect(demoteHeadings("# A\n\n## B\n\n###### F")).toBe("## A\n\n### B\n\n###### F");
+  it("太字・斜体・リンク・画像を特殊タグへ変換する", () => {
+    const converted = toPixivInline(
+      "**太字**と*斜体*と[リンク](https://example.com)と![挿絵](https://pixiv.net/artworks/12345678)",
+    );
+    expect(converted).toContain("[b:太字]");
+    expect(converted).toContain("[i:斜体]");
+    expect(converted).toContain("[[jumpuri:リンク > https://example.com]]");
+    expect(converted).toContain("[pixivimage:12345678]");
+    expect(toPixivInline("a\n\n---\n\nb")).toContain("a\n\n***\n\nb");
   });
 });
 
@@ -79,15 +89,15 @@ describe("青空文庫エクスポータ", () => {
   it("タイトル・著者行と傍点変換を含む", () => {
     const text = buildExportText("aozora", project, chapters, opts);
     expect(text.startsWith("テスト小説\n作者名")).toBe(true);
-    expect(text).toContain("｜決意《※傍点「・」》");
+    expect(text).toContain("決意［＃「決意」に傍点］");
     expect(text).toContain("* * *");
   });
 
   it("見出しレベルに応じた行頭処理をする", () => {
     const aozora = toAozora("# 大見出し\n\n## 中見出し\n\n### 小見出し\n\n本文");
-    expect(aozora).toContain("　　　　大見出し");
-    expect(aozora).toContain("\n\n中見出し");
-    expect(aozora).toContain("小見出し");
+    expect(aozora).toContain("大見出し［＃「大見出し」は大見出し］");
+    expect(aozora).toContain("中見出し［＃「中見出し」は中見出し］");
+    expect(aozora).toContain("小見出し［＃「小見出し」は小見出し］");
   });
 });
 
@@ -123,7 +133,7 @@ describe("エクスポートプロファイル", () => {
         id: "p1",
         name: "Pixiv用",
         format: "pixiv",
-        options: { includeHeader: true, includeToc: true, keepRuby: true },
+        options: { includeHeader: true, keepRuby: true },
       },
     ];
     saveExportProfiles(profiles);

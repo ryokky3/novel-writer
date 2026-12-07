@@ -1,4 +1,6 @@
 // エクスポート変換（Phase 4）。Markdown本文から各プラットフォーム記法への変換を行う純粋ロジック。
+// 記法は公式仕様（pixivヘルプセンター、pixiv「小説記法アップデート」2026-04-02、
+// 青空文庫作業マニュアル入力編）に準拠する。
 
 export type ExportChapterInput = {
   fileName: string;
@@ -17,14 +19,12 @@ export type ExportFormatId =
 
 export type ExportOptions = {
   includeHeader: boolean;
-  includeToc: boolean;
   /** writening: ルビを残すかどうか（falseなら漢字のみ） */
   keepRuby: boolean;
 };
 
 export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   includeHeader: true,
-  includeToc: true,
   keepRuby: true,
 };
 
@@ -90,28 +90,74 @@ export function rubyToAozora(content: string): string {
   return convertRuby(content, (base, ruby) => `｜${base}《${ruby}》`);
 }
 
-// --- 見出し・装飾の変換 ---
+// --- Pixiv記法（公式特殊タグ準拠） ---
 
-/**
- * Markdown見出しを1段階深くする（# → ##）。
- * Pixivでは作品タイトル(#)と章見出し(##)を使い分けるため。
- */
-export function demoteHeadings(content: string): string {
-  return content.replace(/^(#{1,5})(\s)/gm, (_m, hashes: string, space: string) => {
-    const level = Math.min(hashes.length + 1, 6);
-    return `${"#".repeat(level)}${space}`;
-  });
+/** インライン装飾（太字・斜体・リンクなど）をPixiv記法へ変換する。 */
+function formatInlineForPixiv(text: string): string {
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, "[b:$1]")
+    .replace(/__([^_]+)__/g, "[b:$1]")
+    .replace(/\*([^*]+)\*/g, "[i:$1]")
+    .replace(/_([^_]+)_/g, "[i:$1]")
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, "[[jumpuri:$1 > $2]]")
+    .replace(/~~([^~]+)~~/g, "$1")
+    .replace(/`([^`]+)`/g, "$1");
 }
 
 /**
+ * 本文のインライン要素をPixiv記法へ変換する。
+ * - ルビ: [[rb:漢字 > かんじ]]
+ * - 太字: [b:テキスト] / 斜体: [i:テキスト]（2026年4月追加の特殊タグ）
+ * - リンク: [[jumpuri:テキスト > URL]]
+ * - 画像: URL中の数値IDがあれば [pixivimage:ID]、なければ代替テキスト
+ * - 区切り線（--- など）: ***
+ */
+export function toPixivInline(content: string): string {
+  let result = content.replace(/^[ \t]*(-{3,}|\*{3,}|_{3,})[ \t]*$/gm, "***");
+  result = result.replace(
+    /!\[([^\]]*)\]\(([^)]+)\)/g,
+    (_m, alt: string, url: string) => {
+      const id = /(\d{5,})/.exec(url)?.[1];
+      return id ? `[pixivimage:${id}]` : alt;
+    },
+  );
+  result = convertRuby(
+    result,
+    (base, ruby) => `[[rb:${formatInlineForPixiv(base)} > ${formatInlineForPixiv(ruby)}]]`,
+  );
+  result = formatInlineForPixiv(result);
+  result = result.replace(/<[^>]+>/g, "");
+  return result;
+}
+
+/** 先頭の見出し行（あれば）を章タイトルとして取り出す。 */
+function splitFirstHeading(
+  content: string,
+  fallbackTitle: string,
+): { title: string; body: string } {
+  const lines = content.split("\n");
+  let i = 0;
+  while (i < lines.length && lines[i].trim() === "") i++;
+  const match = i < lines.length ? /^#{1,6}\s+(.*)$/.exec(lines[i].trim()) : null;
+  if (match) {
+    return {
+      title: match[1].trim(),
+      body: lines.slice(i + 1).join("\n").replace(/^\n+/, ""),
+    };
+  }
+  return { title: fallbackTitle, body: content };
+}
+
+// --- 青空文庫記法（青空文庫作業マニュアル入力編準拠） ---
+
+/**
  * 青空文庫記法への変換。
- * - # 見出し（大見出し）: 全角空白で中央寄せし前後に空行
- * - ## 見出し（中見出し）: 前に空行
- * - ### 見出し（小見出し）: そのまま
- * - **太字**: 傍点（｜text《※傍点「・」》）
+ * - ルビ: ｜漢字《かんじ》
+ * - 傍点（太字）: text［＃「text」に傍点］（入力者注・前方参照型）
+ * - 見出し: text［＃「text」は大/中/小見出し］（4段階以下は注記なし）
  * - リスト: ・ を付ける
  * - 水平線: * * *
- * - リンク/画像/強調記法は除去する
+ * - リンク/画像/斜体などの記法は除去する
  */
 export function toAozora(content: string): string {
   const lines = content.split("\n");
@@ -119,8 +165,8 @@ export function toAozora(content: string): string {
 
   const convertInline = (text: string): string =>
     rubyToAozora(text)
-      .replace(/\*\*([^*]+)\*\*/g, "｜$1《※傍点「・」》")
-      .replace(/__([^_]+)__/g, "｜$1《※傍点「・」》")
+      .replace(/\*\*([^*]+)\*\*/g, "$1［＃「$1」に傍点］")
+      .replace(/__([^_]+)__/g, "$1［＃「$1」に傍点］")
       .replace(/!\[([^\]]*)\]\([^)]*\)/g, "")
       .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
       .replace(/\*([^*]+)\*/g, "$1")
@@ -128,18 +174,22 @@ export function toAozora(content: string): string {
       .replace(/`([^`]+)`/g, "$1")
       .replace(/<[^>]+>/g, "");
 
-  for (const rawLine of lines) {
-    const line = rawLine;
+  for (const line of lines) {
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
       const level = heading[1].length;
-      const text = convertInline(heading[2]);
+      const rawText = heading[2];
+      const display = convertInline(rawText);
+      // 注記の対象にはルビを含めない（マニュアル4-1参照）
+      const target = stripRuby(rawText).replace(/[*_`]/g, "").trim();
       if (level === 1) {
-        out.push("", "　　　　" + text, "");
+        out.push("", `${display}［＃「${target}」は大見出し］`, "");
       } else if (level === 2) {
-        out.push("", text);
+        out.push("", `${display}［＃「${target}」は中見出し］`);
+      } else if (level === 3) {
+        out.push(`${display}［＃「${target}」は小見出し］`);
       } else {
-        out.push(text);
+        out.push(display);
       }
       continue;
     }
@@ -159,13 +209,12 @@ export function toAozora(content: string): string {
     out.push(convertInline(line));
   }
 
-  // 連続する空行を最大1つに圧縮する
+  // 連続する空行を最大1つに圧縮する（行頭の字下げは保持するため改行のみ除去）
   const result: string[] = [];
   for (const line of out) {
     if (line === "" && result[result.length - 1] === "") continue;
     result.push(line);
   }
-  // 全角空白（中央寄せした見出しの字下げ）を消さないよう、改行だけを端から除く
   return result.join("\n").replace(/^\n+/, "").replace(/\n+$/, "");
 }
 
@@ -192,10 +241,6 @@ export function toPlainText(content: string): string {
 
 export type ExportProject = { title: string; author: string };
 
-function demoteAndRuby(content: string): string {
-  return demoteHeadings(rubyToPixiv(content));
-}
-
 /** テキスト系フォーマットの書き出し本文を構築する（epub/pdfは対象外）。 */
 export function buildExportText(
   format: Exclude<ExportFormatId, "epub" | "pdf">,
@@ -211,9 +256,13 @@ export function buildExportText(
 
   switch (format) {
     case "pixiv": {
-      const toc = options.includeToc && chapters.length > 1 ? "[toc]\n\n" : "";
-      const body = chapters.map((c) => demoteAndRuby(c.content)).join("\n\n[page]\n\n");
-      return `${header}${toc}${body}`.trim() + "\n";
+      const parts = chapters.map((c, index) => {
+        const { title, body } = splitFirstHeading(c.content, c.title);
+        const prefix = index > 0 || options.includeHeader ? "[newpage]\n" : "";
+        const converted = toPixivInline(body).trim();
+        return `${prefix}[chapter:${title}]${converted ? `\n${converted}` : ""}`;
+      });
+      return `${header}${parts.join("\n\n")}`.trim() + "\n";
     }
     case "writening": {
       const body = chapters

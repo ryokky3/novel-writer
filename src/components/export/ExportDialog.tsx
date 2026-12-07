@@ -258,15 +258,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
               <label className={checkboxCls}>
                 <input
                   type="checkbox"
-                  checked={options.includeToc}
-                  disabled={format !== "pixiv"}
-                  onChange={(e) => setOptions({ ...options, includeToc: e.target.checked })}
-                />
-                [toc]（目次）を含める（Pixiv）
-              </label>
-              <label className={checkboxCls}>
-                <input
-                  type="checkbox"
                   checked={options.keepRuby}
                   disabled={format !== "writening"}
                   onChange={(e) => setOptions({ ...options, keepRuby: e.target.checked })}
