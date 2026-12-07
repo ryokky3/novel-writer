@@ -7,6 +7,10 @@
   font-family: "Yu Gothic UI", "Meiryo", "Hiragino Sans", system-ui, sans-serif;
 }
 
+.dark {
+  color-scheme: dark;
+}
+
 html, body, #root {
   height: 100%;
   margin: 0;
@@ -14,4 +18,15 @@ html, body, #root {
 
 body {
   overflow: hidden;
+}
+
+/* ルビ */
+ruby {
+  ruby-position: over;
+}
+
+rt {
+  font-size: 0.55em;
+  line-height: 1;
+  letter-spacing: 0.04em;
 }

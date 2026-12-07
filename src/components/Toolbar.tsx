@@ -1,6 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useCurrentEditor } from "@tiptap/react";
 import { useEditorStore } from "../stores/editorStore";
 import * as tauri from "../lib/tauri";
+
+// 単語境界（空白・句読点・括弧類などの記号）
+const WORD_BOUNDARY = /[\s\p{P}]/u;
 
 export function Toolbar() {
   const mode = useEditorStore((s) => s.mode);
@@ -10,10 +14,35 @@ export function Toolbar() {
   const createProject = useEditorStore((s) => s.createProject);
   const openProject = useEditorStore((s) => s.openProject);
   const setStatusMessage = useEditorStore((s) => s.setStatusMessage);
+  const verticalWriting = useEditorStore((s) => s.verticalWriting);
+  const toggleVertical = useEditorStore((s) => s.toggleVertical);
+  const focusMode = useEditorStore((s) => s.focusMode);
+  const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
+  const darkMode = useEditorStore((s) => s.darkMode);
+  const toggleDarkMode = useEditorStore((s) => s.toggleDarkMode);
+
+  const { editor } = useCurrentEditor();
 
   const [showProjectDialog, setShowProjectDialog] = useState(false);
   const [projectTitle, setProjectTitle] = useState("");
   const [projectAuthor, setProjectAuthor] = useState("");
+  const [rubyText, setRubyText] = useState("");
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+
+  // Undo/Redo ボタンの有効状態をトランザクションごとに更新
+  useEffect(() => {
+    if (!editor) return;
+    const update = () => {
+      setCanUndo(editor.can().undo());
+      setCanRedo(editor.can().redo());
+    };
+    update();
+    editor.on("transaction", update);
+    return () => {
+      editor.off("transaction", update);
+    };
+  }, [editor]);
 
   const handleOpenFile = async () => {
     try {
@@ -55,9 +84,73 @@ export function Toolbar() {
     }
   };
 
+  // ルビ: 現在の選択範囲に付ける
+  const applyRubyToSelection = () => {
+    if (!editor) return;
+    const rt = rubyText.trim();
+    if (!rt) {
+      setStatusMessage("ルビのテキストを入力してください");
+      return;
+    }
+    if (editor.state.selection.empty) {
+      setStatusMessage("ルビを付けるテキストを選択してください（または「単語にルビ」を使ってください）");
+      return;
+    }
+    editor.chain().focus().setRubyText({ rt }).run();
+    setStatusMessage(`ルビを付けました: ${rt}`);
+  };
+
+  // ルビ: カーソル周辺の単語（空白・記号で区切られた連続範囲）に付ける
+  const applyRubyToWord = () => {
+    if (!editor) return;
+    const rt = rubyText.trim();
+    if (!rt) {
+      setStatusMessage("ルビのテキストを入力してください");
+      return;
+    }
+    const cursor = editor.state.selection.from;
+    const found: { range: { from: number; to: number } | null } = { range: null };
+    editor.state.doc.descendants((node, pos) => {
+      if (found.range || !node.isText || !node.text) return;
+      const text = node.text;
+      const start = pos;
+      const end = pos + text.length;
+      if (cursor < start || cursor > end) return;
+      let from = cursor;
+      let to = cursor;
+      while (from > start) {
+        const ch = text[from - start - 1];
+        if (!ch || WORD_BOUNDARY.test(ch)) break;
+        from--;
+      }
+      while (to < end) {
+        const ch = text[to - start];
+        if (!ch || WORD_BOUNDARY.test(ch)) break;
+        to++;
+      }
+      if (to > from) found.range = { from, to };
+    });
+    if (!found.range) {
+      setStatusMessage("カーソル位置の単語を特定できませんでした");
+      return;
+    }
+    editor.chain().focus().setTextSelection(found.range).setRubyText({ rt }).run();
+    setStatusMessage(`ルビを付けました: ${rt}`);
+  };
+
+  const toggleClass = (active: boolean) =>
+    `px-3 py-1 text-xs rounded ${
+      active
+        ? "bg-blue-600 text-white"
+        : "bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
+    }`;
+
+  const plainClass =
+    "px-3 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed";
+
   return (
     <>
-      <header className="h-12 shrink-0 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 flex items-center justify-between px-4">
+      <header className="min-h-12 shrink-0 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-1">
         <div className="flex items-center gap-2">
           <span className="font-semibold text-sm">Novel Writer</span>
           <div className="ml-4 flex items-center gap-1">
@@ -86,6 +179,55 @@ export function Toolbar() {
             </button>
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            onClick={() => editor?.commands.undo()}
+            disabled={!editor || !canUndo}
+            className={plainClass}
+            title="元に戻す (Ctrl+Z)"
+          >
+            元に戻す
+          </button>
+          <button
+            onClick={() => editor?.commands.redo()}
+            disabled={!editor || !canRedo}
+            className={plainClass}
+            title="やり直し (Ctrl+Shift+Z / Ctrl+Y)"
+          >
+            やり直し
+          </button>
+          <span className="mx-1 h-4 w-px bg-gray-300 dark:bg-gray-600" aria-hidden="true" />
+          <button onClick={toggleVertical} className={toggleClass(verticalWriting)} title="縦書きモードの切替">
+            縦書き
+          </button>
+          <button onClick={toggleFocusMode} className={toggleClass(focusMode)} title="フォーカスモードの切替 (Escで終了)">
+            フォーカス
+          </button>
+          <button onClick={toggleDarkMode} className={toggleClass(darkMode)} title="ダークモードの切替">
+            ダーク
+          </button>
+          <span className="mx-1 h-4 w-px bg-gray-300 dark:bg-gray-600" aria-hidden="true" />
+          <input
+            className="w-24 px-2 py-1 text-xs border rounded dark:bg-gray-700 dark:border-gray-600"
+            placeholder="ルビ"
+            value={rubyText}
+            onChange={(e) => setRubyText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                applyRubyToSelection();
+              }
+            }}
+          />
+          <button onClick={applyRubyToSelection} className={plainClass} title="選択範囲にルビを付ける">
+            選択にルビ
+          </button>
+          <button onClick={applyRubyToWord} className={plainClass} title="カーソル周辺の単語にルビを付ける">
+            単語にルビ
+          </button>
+        </div>
+
         <div className="flex items-center gap-2">
           {mode === "quick-write" ? (
             <>

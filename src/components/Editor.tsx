@@ -1,55 +1,18 @@
 import { useEffect } from "react";
-import { useEditor, EditorContent } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import { Markdown } from "@tiptap/markdown";
-import Placeholder from "@tiptap/extension-placeholder";
-import Typography from "@tiptap/extension-typography";
-import Underline from "@tiptap/extension-underline";
+import { EditorContent, type Editor as TiptapEditor } from "@tiptap/react";
 import { useEditorStore } from "../stores/editorStore";
 
-export function Editor() {
+export function Editor({ editor }: { editor: TiptapEditor }) {
   const mode = useEditorStore((s) => s.mode);
   const verticalWriting = useEditorStore((s) => s.verticalWriting);
   const focusMode = useEditorStore((s) => s.focusMode);
+  const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
   const quickWriteContent = useEditorStore((s) => s.quickWriteContent);
-  const setQuickWriteContent = useEditorStore((s) => s.setQuickWriteContent);
   const activeChapterContent = useEditorStore((s) => s.activeChapterContent);
-  const setChapterContent = useEditorStore((s) => s.setChapterContent);
   const activeChapterFile = useEditorStore((s) => s.activeChapterFile);
 
   const isQuick = mode === "quick-write";
   const value = isQuick ? quickWriteContent : activeChapterContent;
-  const onChange = isQuick ? setQuickWriteContent : setChapterContent;
-
-  const placeholder = isQuick
-    ? "ここに書き始めてください…"
-    : activeChapterFile
-      ? "章の本文を入力…"
-      : "左のサイドバーから章を選択、または「新規」で作成してください";
-
-  const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        // 履歴（Undo/Redo）は StarterKit に含まれる
-      }),
-      Markdown,
-      Placeholder.configure({ placeholder }),
-      Typography,
-      Underline,
-    ],
-    content: value,
-    contentType: "markdown",
-    onUpdate: ({ editor }) => {
-      const md = editor.getMarkdown();
-      onChange(md);
-    },
-    editorProps: {
-      attributes: {
-        class:
-          "prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-full px-6 py-6",
-      },
-    },
-  });
 
   // 外部からの内容変更（ファイルオープン等）をエディタに反映
   useEffect(() => {
@@ -59,12 +22,6 @@ export function Editor() {
       editor.commands.setContent(value || "", { contentType: "markdown" });
     }
   }, [value, editor]);
-
-  // プレースホルダー更新
-  useEffect(() => {
-    if (!editor) return;
-    // placeholder extension の更新は再生成が必要なため、ここでは何もしない
-  }, [placeholder, editor]);
 
   const containerStyle: React.CSSProperties = verticalWriting
     ? {
@@ -89,7 +46,18 @@ export function Editor() {
               ? activeChapterFile
               : "プロジェクト"}
         </h1>
-        <span className="text-xs text-gray-400">Markdown</span>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-xs text-gray-400">Markdown</span>
+          {focusMode && (
+            <button
+              onClick={toggleFocusMode}
+              className="px-3 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
+              title="フォーカスモードを終了 (Esc)"
+            >
+              フォーカスを終了
+            </button>
+          )}
+        </div>
       </div>
       <div className="flex-1 min-h-0 overflow-auto" style={containerStyle}>
         <EditorContent editor={editor} className="h-full" />
