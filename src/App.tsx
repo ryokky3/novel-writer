@@ -1,11 +1,6 @@
 import { useEffect } from "react";
 import { Tiptap, useEditor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import { Markdown } from "@tiptap/markdown";
-import Placeholder from "@tiptap/extension-placeholder";
-import Typography from "@tiptap/extension-typography";
-import Underline from "@tiptap/extension-underline";
-import RubyText from "@tiptap/extension-ruby-text";
+import { createEditorExtensions } from "./lib/editorExtensions";
 import { Toolbar } from "./components/Toolbar";
 import { Sidebar } from "./components/Sidebar";
 import { Editor } from "./components/Editor";
@@ -33,16 +28,7 @@ function App() {
 
   // エディタインスタンスは App で生成し、Tiptap コンテキスト経由で各部品から参照する
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        // 履歴（Undo/Redo）は StarterKit に含まれる
-      }),
-      Markdown,
-      Placeholder.configure({ placeholder }),
-      Typography,
-      Underline,
-      RubyText.configure({ allowClickToEdit: true }),
-    ],
+    extensions: createEditorExtensions(placeholder),
     content: initialContent,
     contentType: "markdown",
     onUpdate: ({ editor }) => {

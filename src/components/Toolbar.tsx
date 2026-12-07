@@ -29,18 +29,26 @@ export function Toolbar() {
   const [rubyText, setRubyText] = useState("");
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
+  const [headingLevel, setHeadingLevel] = useState<number | null>(null);
 
-  // Undo/Redo ボタンの有効状態をトランザクションごとに更新
+  // Undo/Redo ボタンの有効状態と現在の見出しレベルを更新する
   useEffect(() => {
     if (!editor) return;
     const update = () => {
       setCanUndo(editor.can().undo());
       setCanRedo(editor.can().redo());
+      setHeadingLevel(
+        editor.isActive("heading")
+          ? ((editor.getAttributes("heading").level as number | undefined) ?? null)
+          : null,
+      );
     };
     update();
     editor.on("transaction", update);
+    editor.on("selectionUpdate", update);
     return () => {
       editor.off("transaction", update);
+      editor.off("selectionUpdate", update);
     };
   }, [editor]);
 
@@ -196,6 +204,34 @@ export function Toolbar() {
             title="やり直し (Ctrl+Shift+Z / Ctrl+Y)"
           >
             やり直し
+          </button>
+          <button
+            onClick={() => editor?.commands.setParagraph()}
+            className={toggleClass(headingLevel === null)}
+            title="段落に戻す"
+          >
+            段落
+          </button>
+          <button
+            onClick={() => editor?.commands.toggleHeading({ level: 1 })}
+            className={toggleClass(headingLevel === 1)}
+            title="見出し1 (Ctrl+Alt+1)"
+          >
+            H1
+          </button>
+          <button
+            onClick={() => editor?.commands.toggleHeading({ level: 2 })}
+            className={toggleClass(headingLevel === 2)}
+            title="見出し2 (Ctrl+Alt+2)"
+          >
+            H2
+          </button>
+          <button
+            onClick={() => editor?.commands.toggleHeading({ level: 3 })}
+            className={toggleClass(headingLevel === 3)}
+            title="見出し3 (Ctrl+Alt+3)"
+          >
+            H3
           </button>
           <span className="mx-1 h-4 w-px bg-gray-300 dark:bg-gray-600" aria-hidden="true" />
           <button onClick={toggleVertical} className={toggleClass(verticalWriting)} title="縦書きモードの切替">
