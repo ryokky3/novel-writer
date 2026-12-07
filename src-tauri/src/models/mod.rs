@@ -175,8 +175,16 @@ pub struct IdeaCard {
     pub status: String,
 }
 
+/// EPUB の章データ（Phase 4）。タイトルとMarkdown本文を持つ。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct EpubChapter {
+    pub title: String,
+    pub content: String,
+}
+
 /// UTC現在時刻を ISO 8601 形式（ミリ秒精度）で返す。
-fn iso8601_now() -> String {
+pub(crate) fn iso8601_now() -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();

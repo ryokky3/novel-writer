@@ -1,11 +1,11 @@
 //! プロジェクト/章/設定のファイル I/O（PLAN.md §3 file_store の Phase 0 サブセット）。
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::models::{
-    Chapter, ChapterMeta, IdeaCard, PlotData, PlotCharacter, PlotForeshadowing,
-    PlotRelationship, PlotScene, ProjectMeta, WorkspaceState,
+    Chapter, ChapterMeta, EpubChapter, IdeaCard, PlotData, ProjectMeta, WorkspaceState,
 };
 
 /// プロジェクトフォルダの標準レイアウトを作成する。
@@ -251,6 +251,132 @@ pub fn write_ideas(dir: &Path, ideas: &[IdeaCard]) -> std::io::Result<()> {
     write_json(&ideas_dir.join("brainstorm.json"), &ideas)
 }
 
+/// XML特殊文字をエスケープする（EPUBのOPF/XHTML用）。
+fn xml_escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+fn xhtml_document(title: &str, body_html: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"ja\" lang=\"ja\"><head><title>{}</title></head><body>{}</body></html>",
+        xml_escape(title),
+        body_html
+    )
+}
+
+/// MarkdownをXHTMLフラグメントへ変換する。
+fn markdown_to_xhtml(markdown: &str) -> String {
+    let parser = pulldown_cmark::Parser::new(markdown);
+    let mut html = String::new();
+    pulldown_cmark::html::push_html(&mut html, parser);
+    html
+}
+
+/// EPUBファイルを書き出す（Phase 4）。
+/// mimetype を先頭に無圧縮で格納するEPUB3形式の最小構成。
+pub fn write_epub(
+    path: &Path,
+    title: &str,
+    author: &str,
+    chapters: &[EpubChapter],
+) -> std::io::Result<()> {
+    let file = fs::File::create(path)?;
+    let mut zip = zip::ZipWriter::new(file);
+
+    let stored = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Stored);
+    zip.start_file("mimetype", stored)?;
+    zip.write_all(b"application/epub+zip")?;
+
+    let deflated = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+
+    zip.start_file("META-INF/container.xml", deflated)?;
+    zip.write_all(
+        b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>",
+    )?;
+
+    // ナビゲーション（目次）
+    let mut nav_body = String::from("<nav epub:type=\"toc\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><h1>目次</h1><ol>");
+    for (i, chapter) in chapters.iter().enumerate() {
+        nav_body.push_str(&format!(
+            "<li><a href=\"chapter{}.xhtml\">{}</a></li>",
+            i + 1,
+            xml_escape(&chapter.title)
+        ));
+    }
+    nav_body.push_str("</ol></nav>");
+    zip.start_file("OEBPS/nav.xhtml", deflated)?;
+    zip.write_all(xhtml_document("目次", &nav_body).as_bytes())?;
+
+    // タイトルページ
+    let mut title_body = format!("<h1>{}</h1>", xml_escape(title));
+    if !author.trim().is_empty() {
+        title_body.push_str(&format!("<p>{}</p>", xml_escape(author)));
+    }
+    zip.start_file("OEBPS/title.xhtml", deflated)?;
+    zip.write_all(xhtml_document(title, &title_body).as_bytes())?;
+
+    // 章ごとのXHTML
+    for (i, chapter) in chapters.iter().enumerate() {
+        let mut body = markdown_to_xhtml(&chapter.content);
+        let first_line = chapter.content.lines().map(|l| l.trim()).find(|l| !l.is_empty());
+        if !first_line.unwrap_or("").starts_with('#') {
+            body = format!("<h1>{}</h1>\n{}", xml_escape(&chapter.title), body);
+        }
+        zip.start_file(format!("OEBPS/chapter{}.xhtml", i + 1), deflated)?;
+        zip.write_all(xhtml_document(&chapter.title, &body).as_bytes())?;
+    }
+
+    // パッケージ文書（OPF）
+    let identifier = format!(
+        "urn:novel-writer:{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0)
+    );
+    let mut manifest = String::from(
+        "<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>",
+    );
+    manifest.push_str("<item id=\"title-page\" href=\"title.xhtml\" media-type=\"application/xhtml+xml\"/>");
+    for i in 0..chapters.len() {
+        manifest.push_str(&format!(
+            "<item id=\"chap{}\" href=\"chapter{}.xhtml\" media-type=\"application/xhtml+xml\"/>",
+            i + 1,
+            i + 1
+        ));
+    }
+    let mut spine = String::from("<itemref idref=\"title-page\"/>");
+    for i in 0..chapters.len() {
+        spine.push_str(&format!("<itemref idref=\"chap{}\"/>", i + 1));
+    }
+    spine.push_str("<itemref idref=\"nav\"/>");
+
+    let creator = if author.trim().is_empty() {
+        String::new()
+    } else {
+        format!("<dc:creator>{}</dc:creator>", xml_escape(author))
+    };
+    let opf = format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"book-id\" xml:lang=\"ja\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"book-id\">{}</dc:identifier><dc:title>{}</dc:title>{}<dc:language>ja</dc:language><meta property=\"dcterms:modified\">{}</meta></metadata><manifest>{}</manifest><spine>{}</spine></package>",
+        xml_escape(&identifier),
+        xml_escape(title),
+        creator,
+        crate::models::iso8601_now(),
+        manifest,
+        spine
+    );
+    zip.start_file("OEBPS/content.opf", deflated)?;
+    zip.write_all(opf.as_bytes())?;
+
+    zip.finish()?;
+    Ok(())
+}
 /// Markdown 本文から最初の `# 見出し` をタイトルとして抽出する。
 fn extract_title(content: &str) -> Option<String> {
     content.lines().find_map(|line| {
@@ -279,6 +405,7 @@ fn count_chars(content: &str) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::{PlotCharacter, PlotForeshadowing, PlotRelationship, PlotScene};
     use std::fs;
 
     fn temp_dir(name: &str) -> PathBuf {
@@ -410,6 +537,37 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[test]
+    fn test_write_epub() {
+        use std::io::Read;
+        let dir = temp_dir("epub");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("book.epub");
+        let chapters = vec![EpubChapter {
+            title: "第一章".into(),
+            content: "# 第一章\n\n本文**太字**です。".into(),
+        }];
+        write_epub(&path, "テスト小説 & 冒険", "作者", &chapters).unwrap();
+
+        let file = fs::File::open(&path).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        // mimetype が先頭で無圧縮であること
+        assert_eq!(archive.by_name("mimetype").unwrap().name(), "mimetype");
+        let mut mime = String::new();
+        archive.by_name("mimetype").unwrap().read_to_string(&mut mime).unwrap();
+        assert_eq!(mime, "application/epub+zip");
+
+        let mut opf = String::new();
+        archive.by_name("OEBPS/content.opf").unwrap().read_to_string(&mut opf).unwrap();
+        assert!(opf.contains("テスト小説 &amp; 冒険"));
+
+        let mut chapter = String::new();
+        archive.by_name("OEBPS/chapter1.xhtml").unwrap().read_to_string(&mut chapter).unwrap();
+        assert!(chapter.contains("第一章"));
+        assert!(chapter.contains("<strong>"));
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
     #[test]
     fn test_reorder_chapters() {
         let dir = temp_dir("reorder");

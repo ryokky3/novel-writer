@@ -21,6 +21,21 @@ body {
   overflow: hidden;
 }
 
+/* エクスポートPDF（印刷）用: プレビュー領域だけを印刷する */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #export-print-area,
+  #export-print-area * {
+    visibility: visible;
+  }
+  #export-print-area {
+    position: absolute;
+    inset: 0;
+  }
+}
+
 /* ルビ */
 ruby {
   ruby-position: over;

@@ -24,6 +24,7 @@ pub fn run() {
             save_plot_data,
             get_ideas,
             save_ideas,
+            export_epub,
             open_single_file,
             save_single_file,
             create_single_file,

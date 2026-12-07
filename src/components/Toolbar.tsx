@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useCurrentEditor } from "@tiptap/react";
 import { useEditorStore } from "../stores/editorStore";
 import * as tauri from "../lib/tauri";
+import { ExportDialog } from "./export/ExportDialog";
 
 // 単語境界（空白・句読点・括弧類などの記号）
 const WORD_BOUNDARY = /[\s\p{P}]/u;
@@ -29,6 +30,7 @@ export function Toolbar() {
 
   const [showProjectDialog, setShowProjectDialog] = useState(false);
   const [showPlotDialog, setShowPlotDialog] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const [projectTitle, setProjectTitle] = useState("");
   const [projectAuthor, setProjectAuthor] = useState("");
   const [rubyText, setRubyText] = useState("");
@@ -291,6 +293,13 @@ export function Toolbar() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowExport(true)}
+            className="px-3 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
+            title="書き出し（Pixiv記法/青空文庫/EPUB/PDFなど）"
+          >
+            エクスポート
+          </button>
           {mode === "quick-write" ? (
             <>
               <button
@@ -324,6 +333,8 @@ export function Toolbar() {
           )}
         </div>
       </header>
+
+      {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
 
       {showPlotDialog && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">

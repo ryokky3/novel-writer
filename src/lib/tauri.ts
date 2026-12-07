@@ -135,6 +135,22 @@ export function saveIdeas(path: string, ideas: IdeaCard[]) {
   return invoke<void>("save_ideas", { path, ideas });
 }
 
+// --- Phase 4: エクスポート ---
+
+export type EpubChapterInput = {
+  title: string;
+  content: string;
+};
+
+export function exportEpub(
+  path: string,
+  title: string,
+  author: string,
+  chapters: EpubChapterInput[],
+) {
+  return invoke<void>("export_epub", { path, title, author, chapters });
+}
+
 // --- Quick Write / 単一ファイル系 ---
 
 export function openSingleFile(path: string) {
@@ -180,6 +196,20 @@ export async function pickSaveFile(defaultName = "untitled.md"): Promise<string 
   const res = await dialogSave({
     defaultPath: defaultName,
     filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
+  });
+  if (typeof res !== "string") return null;
+  return res;
+}
+
+/** エクスポート先ファイルを選ぶ（拡張子ごとにフィルタ）。 */
+export async function pickSaveExportFile(
+  defaultName: string,
+  extension: string,
+  displayName: string,
+): Promise<string | null> {
+  const res = await dialogSave({
+    defaultPath: defaultName,
+    filters: [{ name: displayName, extensions: [extension] }],
   });
   if (typeof res !== "string") return null;
   return res;
