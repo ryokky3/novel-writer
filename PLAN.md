@@ -367,9 +367,13 @@ MyNovel/
 
 ### Writening記法
 
-- プレーンなMarkdown
-- 見出し・段落・改行を保持
-- ルビは除去 or 保持を選択
+Writening独自タグ（https://writening.net/tag）で出力する。
+
+- 見出し → `[head] 見出し`
+- 太字 → `[strong]...[/strong]`
+- 引用 → `[blockquote]...[/blockquote]`
+- ルビは保持（`漢字《かんじ》`）or 除去を選択
+- 斜体・リンク等のMarkdown記法は除去する
 
 ---
 

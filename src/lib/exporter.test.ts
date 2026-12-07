@@ -7,9 +7,9 @@ import {
   rubyToAozora,
   rubyToPixiv,
   saveExportProfiles,
-  stripRuby,
   toAozora,
   toPixivInline,
+  toWritening,
   toPlainText,
   type ExportChapterInput,
   type ExportProfile,
@@ -64,20 +64,32 @@ describe("Pixiv記法エクスポータ", () => {
 });
 
 describe("Writeningエクスポータ", () => {
-  it("ルビ除去オプションで基底文字列だけになる", () => {
-    expect(stripRuby("<ruby>漢字<rt>かんじ</rt></ruby>")).toBe("漢字");
-    const text = buildExportText("writening", project, chapters, {
+  it("見出しは[head]、太字は[strong]タグに変換される", () => {
+    const text = buildExportText("writening", project, chapters, opts);
+    expect(text).toContain("[head] テスト小説");
+    expect(text).toContain("[head] 序章");
+    expect(text).toContain("[strong]決意[/strong]");
+    expect(text).toContain("希望");
+    expect(text).not.toContain("**");
+    expect(text).not.toContain("# 序章");
+  });
+
+  it("ルビ保持時は《》形式、除去時は基底文字列だけになる", () => {
+    const kept = buildExportText("writening", project, chapters, opts);
+    expect(kept).toContain("鍵《かぎ》");
+    const stripped = buildExportText("writening", project, chapters, {
       ...opts,
       keepRuby: false,
     });
-    expect(text).not.toContain("かぎ");
-    expect(text).toContain("鍵を握った");
-    expect(text).toContain("# 序章");
+    expect(stripped).not.toContain("かぎ");
+    expect(stripped).toContain("鍵を握った");
   });
 
-  it("ルビ保持オプションでは元の表記を残す", () => {
-    const text = buildExportText("writening", project, chapters, opts);
-    expect(text).toContain("<ruby>鍵<rt>かぎ</rt></ruby>");
+  it("引用は[blockquote]で囲まれる", () => {
+    const converted = toWritening("> 引用文です\n\n通常文です。");
+    expect(converted).toContain("[blockquote]");
+    expect(converted).toContain("引用文です");
+    expect(converted).toContain("[/blockquote]");
   });
 });
 

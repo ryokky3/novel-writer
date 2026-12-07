@@ -90,6 +90,64 @@ export function rubyToAozora(content: string): string {
   return convertRuby(content, (base, ruby) => `｜${base}《${ruby}》`);
 }
 
+/**
+ * Writening記法への変換（https://writening.net/tag の独自タグ仕様に準拠）。
+ * - 見出し: 行頭 `[head]`
+ * - 太字: `[strong]...[/strong]`
+ * - 引用: `[blockquote]...[/blockquote]`
+ * - ルビ: 保持時は `漢字《かんじ》`、除去時は基底文字列のみ
+ * - 斜体・リンク・コードなどのMarkdown記法は除去する
+ */
+export function toWritening(content: string, keepRuby = true): string {
+  const convertInline = (text: string): string => {
+    let result = keepRuby
+      ? convertRuby(text, (base, ruby) => `${base}《${ruby}》`)
+      : stripRuby(text);
+    result = result
+      .replace(/\*\*([^*]+)\*\*/g, "[strong]$1[/strong]")
+      .replace(/__([^_]+)__/g, "[strong]$1[/strong]")
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/\*([^*]+)\*/g, "$1")
+      .replace(/_([^_]+)_/g, "$1")
+      .replace(/~~([^~]+)~~/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/<[^>]+>/g, "");
+    return result;
+  };
+
+  const out: string[] = [];
+  let inQuote = false;
+  const closeQuote = () => {
+    if (inQuote) {
+      out.push("[/blockquote]");
+      inQuote = false;
+    }
+  };
+
+  for (const line of content.split("\n")) {
+    const heading = /^#{1,6}\s+(.*)$/.exec(line);
+    if (heading) {
+      closeQuote();
+      out.push("[head] " + convertInline(heading[1]));
+      continue;
+    }
+    const quote = /^\s*>\s?(.*)$/.exec(line);
+    if (quote) {
+      if (!inQuote) {
+        out.push("[blockquote]");
+        inQuote = true;
+      }
+      out.push(convertInline(quote[1]));
+      continue;
+    }
+    closeQuote();
+    out.push(convertInline(line));
+  }
+  closeQuote();
+
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
 // --- Pixiv記法（公式特殊タグ準拠） ---
 
 /** インライン装飾（太字・斜体・リンクなど）をPixiv記法へ変換する。 */
@@ -251,7 +309,9 @@ export function buildExportText(
   const header = options.includeHeader
     ? format === "aozora"
       ? `${project.title}\n${project.author}\n\n`
-      : `# ${project.title}\n\n`
+      : format === "writening"
+        ? `[head] ${project.title}\n\n`
+        : `# ${project.title}\n\n`
     : "";
 
   switch (format) {
@@ -266,7 +326,7 @@ export function buildExportText(
     }
     case "writening": {
       const body = chapters
-        .map((c) => (options.keepRuby ? c.content : stripRuby(c.content)))
+        .map((c) => toWritening(c.content, options.keepRuby))
         .join("\n\n---\n\n");
       return `${header}${body}`.trim() + "\n";
     }
