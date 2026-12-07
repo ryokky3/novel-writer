@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::models::{
-    Chapter, ChapterMeta, PlotData, PlotCharacter, PlotForeshadowing, PlotRelationship,
-    PlotScene, ProjectMeta, WorkspaceState,
+    Chapter, ChapterMeta, IdeaCard, PlotData, PlotCharacter, PlotForeshadowing,
+    PlotRelationship, PlotScene, ProjectMeta, WorkspaceState,
 };
 
 /// プロジェクトフォルダの標準レイアウトを作成する。
@@ -239,6 +239,18 @@ fn title_part_from_file_name(file_name: &str) -> String {
         rest.to_string()
     }
 }
+/// アイデアカード（Phase 3）を読み込む。無ければ空の一覧を返す。
+pub fn read_ideas(dir: &Path) -> Vec<IdeaCard> {
+    read_json_vec(&dir.join("ideas").join("brainstorm.json"))
+}
+
+/// アイデアカードを保存する。
+pub fn write_ideas(dir: &Path, ideas: &[IdeaCard]) -> std::io::Result<()> {
+    let ideas_dir = dir.join("ideas");
+    fs::create_dir_all(&ideas_dir)?;
+    write_json(&ideas_dir.join("brainstorm.json"), &ideas)
+}
+
 /// Markdown 本文から最初の `# 見出し` をタイトルとして抽出する。
 fn extract_title(content: &str) -> Option<String> {
     content.lines().find_map(|line| {
@@ -374,6 +386,26 @@ mod tests {
         assert_eq!(loaded.scenes[0].chapter_file.as_deref(), Some("001_first.md"));
         assert_eq!(loaded.foreshadowings[0].status, "unresolved");
         assert_eq!(loaded.relationships[0].label, "自己");
+    }
+
+    #[test]
+    fn test_ideas_roundtrip() {
+        let dir = temp_dir("ideas");
+        create_project_structure(&dir, &ProjectMeta::default()).unwrap();
+        assert!(read_ideas(&dir).is_empty());
+
+        let ideas = vec![IdeaCard {
+            id: "i1".into(),
+            content: "月でパン屋を開く".into(),
+            category: "設定".into(),
+            tags: vec!["SF".into()],
+            status: "new".into(),
+        }];
+        write_ideas(&dir, &ideas).unwrap();
+        let loaded = read_ideas(&dir);
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].content, "月でパン屋を開く");
+        assert_eq!(loaded[0].category, "設定");
 
         fs::remove_dir_all(&dir).unwrap();
     }

@@ -6,6 +6,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Editor } from "./components/Editor";
 import { StatusBar } from "./components/StatusBar";
 import { PlotBoard } from "./components/plot/PlotBoard";
+import { IdeaBoard } from "./components/idea/IdeaBoard";
 import { useEditorStore } from "./stores/editorStore";
 import * as tauri from "./lib/tauri";
 
@@ -98,13 +99,14 @@ function App() {
       <div className="h-full flex flex-col bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100">
         <Toolbar />
         <div className="flex-1 flex min-h-0">
-          {!focusMode && activeView !== "plot" && <Sidebar />}
+          {!focusMode && activeView !== "plot" && activeView !== "idea" && <Sidebar />}
           <div
-            className={`flex-1 flex min-w-0 ${activeView === "plot" ? "hidden" : ""}`}
+            className={`flex-1 flex min-w-0 ${activeView === "write" ? "" : "hidden"}`}
           >
             <Editor editor={editor} />
           </div>
           {activeView === "plot" && <PlotBoard />}
+          {activeView === "idea" && <IdeaBoard />}
         </div>
         {!focusMode && <StatusBar />}
       </div>

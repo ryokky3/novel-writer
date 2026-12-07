@@ -159,6 +159,22 @@ pub struct PlotData {
     pub relationships: Vec<PlotRelationship>,
 }
 
+/// アイデアカード（Phase 3）。`ideas/brainstorm.json` に保存する。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct IdeaCard {
+    pub id: String,
+    pub content: String,
+    /// カテゴリ（キャラ / プロット / 設定 / セリフ / 世界観 など）
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// 状態: "new"（未処理）/ "writing"（執筆中）/ "promoted"（昇格済み）
+    #[serde(default)]
+    pub status: String,
+}
+
 /// UTC現在時刻を ISO 8601 形式（ミリ秒精度）で返す。
 fn iso8601_now() -> String {
     let now = std::time::SystemTime::now()

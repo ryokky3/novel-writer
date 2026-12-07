@@ -22,6 +22,8 @@ pub fn run() {
             reorder_chapters,
             get_plot_data,
             save_plot_data,
+            get_ideas,
+            save_ideas,
             open_single_file,
             save_single_file,
             create_single_file,

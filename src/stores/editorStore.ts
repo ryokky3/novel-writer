@@ -43,13 +43,16 @@ export type EditorState = {
 
   // --- Phase 2: プロット管理（オプション） ---
   plotEnabled: boolean;
-  activeView: "write" | "plot";
+  activeView: "write" | "plot" | "idea";
   characters: tauri.PlotCharacter[];
   scenes: tauri.PlotScene[];
   foreshadowings: tauri.PlotForeshadowing[];
   relationships: tauri.PlotRelationship[];
   characterCandidates: CharacterCandidate[];
   foreshadowingCandidates: ForeshadowingCandidate[];
+
+  // --- Phase 3: アイデアボード ---
+  ideas: tauri.IdeaCard[];
 
   // --- アクション ---
   setMode: (mode: Mode) => void;
@@ -63,7 +66,7 @@ export type EditorState = {
 
   // Phase 2 アクション
   setPlotEnabled: (v: boolean) => void;
-  setActiveView: (v: "write" | "plot") => void;
+  setActiveView: (v: "write" | "plot" | "idea") => void;
   loadPlot: (path: string) => Promise<void>;
   addCharacter: (c: tauri.PlotCharacter) => void;
   updateCharacter: (id: string, patch: Partial<tauri.PlotCharacter>) => void;
@@ -85,6 +88,13 @@ export type EditorState = {
   generateForeshadowingCandidates: () => Promise<void>;
   approveForeshadowingCandidate: (index: number) => void;
   dismissForeshadowingCandidate: (index: number) => void;
+
+  // Phase 3 アクション
+  loadIdeas: (path: string) => Promise<void>;
+  addIdea: (idea: tauri.IdeaCard) => void;
+  updateIdea: (id: string, patch: Partial<tauri.IdeaCard>) => void;
+  deleteIdea: (id: string) => void;
+  promoteIdea: (id: string) => Promise<void>;
 
   // Quick Write
   newQuickWrite: () => void;
@@ -147,6 +157,27 @@ function persistPlotSoon(
   }, 800);
 }
 
+let ideasSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingIdeas: { path: string; ideas: tauri.IdeaCard[] } | null = null;
+
+/** アイデア保存をデバウンスする（連続編集でファイル書き込みを間引く）。 */
+function persistIdeasSoon(
+  path: string,
+  ideas: tauri.IdeaCard[],
+  onError: (msg: string) => void,
+) {
+  pendingIdeas = { path, ideas };
+  if (ideasSaveTimer) clearTimeout(ideasSaveTimer);
+  ideasSaveTimer = setTimeout(() => {
+    const pending = pendingIdeas;
+    pendingIdeas = null;
+    ideasSaveTimer = null;
+    if (!pending) return;
+    void tauri
+      .saveIdeas(pending.path, pending.ideas)
+      .catch((e) => onError(`アイデア保存失敗: ${String(e)}`));
+  }, 800);
+}
 /** 全章テキストを読み込む（逆生成用）。 */
 async function readAllChapterTexts(
   path: string,
@@ -200,6 +231,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   relationships: [],
   characterCandidates: [],
   foreshadowingCandidates: [],
+  ideas: [],
 
   setMode: (mode) => set({ mode, activeView: "write" }),
   setStatusMessage: (msg) => set({ statusMessage: msg }),
@@ -502,6 +534,74 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       foreshadowingCandidates: get().foreshadowingCandidates.filter((_, i) => i !== index),
     });
   },
+  // ---------- Phase 3: アイデアボード ----------
+
+  loadIdeas: async (path) => {
+    try {
+      const ideas = await tauri.getIdeas(path);
+      set({ ideas: ideas ?? [] });
+    } catch (e) {
+      set({ statusMessage: `アイデア読み込み失敗: ${String(e)}` });
+    }
+  },
+
+  addIdea: (idea) => {
+    const s = get();
+    set({ ideas: [...s.ideas, idea] });
+    if (s.projectPath) {
+      persistIdeasSoon(s.projectPath, get().ideas, (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  updateIdea: (id, patch) => {
+    const s = get();
+    set({ ideas: s.ideas.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+    if (s.projectPath) {
+      persistIdeasSoon(s.projectPath, get().ideas, (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  deleteIdea: (id) => {
+    const s = get();
+    set({ ideas: s.ideas.filter((x) => x.id !== id) });
+    if (s.projectPath) {
+      persistIdeasSoon(s.projectPath, get().ideas, (msg) => set({ statusMessage: msg }));
+    }
+  },
+
+  promoteIdea: async (id) => {
+    const s = get();
+    const idea = s.ideas.find((x) => x.id === id);
+    if (!idea) return;
+    if (!s.projectPath) {
+      set({ statusMessage: "アイデアを章にするにはプロジェクトを開いてください" });
+      return;
+    }
+    const firstLine =
+      idea.content
+        .split("\n")
+        .map((l) => l.trim())
+        .find((l) => l.length > 0) ?? "";
+    const title = firstLine.replace(/^#+\s*/, "").slice(0, 20) || "新しい章";
+    try {
+      const created = await tauri.createChapter(s.projectPath, title);
+      const fullContent = `# ${title}\n\n${idea.content}`;
+      const meta = await tauri.saveChapter(s.projectPath, created.meta.fileName, fullContent);
+      const chapters = await tauri.listChapters(s.projectPath);
+      set({
+        mode: "project",
+        chapters,
+        activeChapterFile: meta.fileName,
+        activeChapterContent: fullContent,
+        dirty: false,
+        activeView: "write",
+        statusMessage: `アイデアを章として書き始めました: ${meta.title}`,
+      });
+      get().updateIdea(id, { status: "promoted" });
+    } catch (e) {
+      set({ statusMessage: `アイデアの昇格に失敗しました: ${String(e)}` });
+    }
+  },
 
   // ---------- Quick Write ----------
   newQuickWrite: () =>
@@ -631,6 +731,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         quickWritePath: get().quickWritePath,
       });
       if (get().plotEnabled) await get().loadPlot(path);
+      await get().loadIdeas(path);
     } catch (e) {
       set({ statusMessage: `プロジェクトを開けません: ${String(e)}` });
     }

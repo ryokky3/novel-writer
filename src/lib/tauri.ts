@@ -66,6 +66,16 @@ export type PlotData = {
   relationships: PlotRelationship[];
 };
 
+// --- Phase 3: アイデアボード ---
+
+export type IdeaCard = {
+  id: string;
+  content: string;
+  category: string;
+  tags: string[];
+  status: string; // "new" | "writing" | "promoted"
+};
+
 export type WorkspaceState = {
   lastProjectPath: string | null;
   quickWritePath: string | null;
@@ -115,6 +125,14 @@ export function getPlotData(path: string) {
 
 export function savePlotData(path: string, data: PlotData) {
   return invoke<void>("save_plot_data", { path, data });
+}
+
+export function getIdeas(path: string) {
+  return invoke<IdeaCard[]>("get_ideas", { path });
+}
+
+export function saveIdeas(path: string, ideas: IdeaCard[]) {
+  return invoke<void>("save_ideas", { path, ideas });
 }
 
 // --- Quick Write / 単一ファイル系 ---

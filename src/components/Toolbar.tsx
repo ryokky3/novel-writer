@@ -262,6 +262,13 @@ export function Toolbar() {
                 : "プロット"
               : "プロットを有効化"}
           </button>
+          <button
+            onClick={() => setActiveView(activeView === "idea" ? "write" : "idea")}
+            className={toggleClass(activeView === "idea")}
+            title="アイデアボードの表示/非表示"
+          >
+            アイデア
+          </button>
           <span className="mx-1 h-4 w-px bg-gray-300 dark:bg-gray-600" aria-hidden="true" />
           <input
             className="w-24 px-2 py-1 text-xs border rounded dark:bg-gray-700 dark:border-gray-600"
