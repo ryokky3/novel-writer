@@ -118,4 +118,10 @@ describe("Markdownエディタ（見出し含む）", () => {
     expect(md).toContain("- 項目1");
     expect(md).toContain("- 項目2");
   });
+
+  it("見出しノードが h2 要素として描画される", () => {
+    const editor = createEditor("## 中見出し");
+    expect(editor.getHTML()).toContain("<h2");
+  });
+
 });
