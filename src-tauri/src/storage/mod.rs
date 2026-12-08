@@ -591,6 +591,152 @@ pub fn import_from_folder(
     }
     Ok(count)
 }
+/// 章を新規作成する（次の連番ファイル名を自動採番）。FLTK アプリと共用する。
+pub fn create_chapter_in_project(dir: &Path, title: &str) -> std::io::Result<Chapter> {
+    let chapters = list_chapters(dir)?;
+    let mut index = 1;
+    for name in chapters.iter().map(|c| c.file_name.as_str()) {
+        // 先頭の連番部分（例: 001）を取り出して最大値を追跡
+        if let Some(n) = leading_number(name) {
+            index = index.max(n + 1);
+        }
+    }
+    let safe_title = sanitize_file_name(title);
+    let stem = if safe_title.is_empty() {
+        String::from("chapter")
+    } else {
+        safe_title
+    };
+    let file_name = format!("{index:03}_{stem}.md");
+    let content = if title.trim().is_empty() {
+        String::new()
+    } else {
+        format!("# {title}\n\n")
+    };
+    let meta = write_chapter(dir, &file_name, &content)?;
+    Ok(Chapter { meta, content })
+}
+
+/// 章を保存し、プロジェクトの updated_at も更新する。FLTK アプリと共用する。
+pub fn save_chapter_in_project(
+    dir: &Path,
+    file_name: &str,
+    content: &str,
+) -> std::io::Result<ChapterMeta> {
+    let meta = write_chapter(dir, file_name, content)?;
+    if let Ok(mut project_meta) = read_project_meta(dir) {
+        project_meta.updated_at = crate::models::iso8601_now();
+        let _ = write_project_meta(dir, &project_meta);
+    }
+    Ok(meta)
+}
+
+/// 単一の .md ファイルを Quick Write モードで開く（プロジェクト概念を介在させない）。
+pub fn open_single_file(path: &Path) -> std::io::Result<Chapter> {
+    if !path.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("ファイルが存在しません: {}", path.display()),
+        ));
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    if ext.as_deref() != Some("md") {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            ".md ファイルのみ開けます",
+        ));
+    }
+    let content = fs::read_to_string(path)?;
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("untitled.md")
+        .to_string();
+    let title = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("untitled")
+        .to_string();
+    Ok(Chapter {
+        meta: ChapterMeta {
+            file_name,
+            title,
+            char_count: count_chars(&content),
+        },
+        content,
+    })
+}
+
+/// 単一の .md ファイルを保存する（Quick Write モード用）。空白類を除く文字数を返す。
+pub fn save_single_file_content(path: &Path, content: &str) -> std::io::Result<u64> {
+    fs::write(path, content)?;
+    Ok(count_chars(content))
+}
+
+/// 新規の .md ファイルを作成して開く（Quick Write 用）。
+/// 既存の場合はエラーを返す。
+pub fn create_single_file_at(path: &Path) -> std::io::Result<Chapter> {
+    if path.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("ファイルが既に存在します: {}", path.display()),
+        ));
+    }
+    fs::write(path, "")?;
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("untitled.md")
+        .to_string();
+    let title = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("untitled")
+        .to_string();
+    Ok(Chapter {
+        meta: ChapterMeta {
+            file_name,
+            title,
+            char_count: 0,
+        },
+        content: String::new(),
+    })
+}
+
+/// ファイル名（例: 001_chapter.md や 001.md）の先頭連番を取り出す。
+pub(crate) fn leading_number(name: &str) -> Option<u32> {
+    let digits: String = name.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        return None;
+    }
+    digits.parse::<u32>().ok()
+}
+
+/// ファイル名に使えない文字を置き換える。
+fn sanitize_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .trim()
+        .chars()
+        .map(|c| match c {
+            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c if (c as u32) < 0x20 => '_',
+            c => c,
+        })
+        .collect();
+    // Windows の予約名を回避
+    let upper = cleaned.to_ascii_uppercase();
+    if matches!(
+        upper.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "COM1" | "LPT1"
+    ) {
+        return format!("_{cleaned}");
+    }
+    cleaned
+}
+
 /// Markdown 本文から最初の `# 見出し` をタイトルとして抽出する。
 fn extract_title(content: &str) -> Option<String> {
     content.lines().find_map(|line| {
@@ -612,7 +758,7 @@ fn title_from_file_name(file_name: &str) -> String {
 }
 
 /// 文字数をカウントする（Unicode スカラー値単位、改行を除く）。
-fn count_chars(content: &str) -> u64 {
+pub fn count_chars(content: &str) -> u64 {
     content.chars().filter(|c| !c.is_whitespace()).count() as u64
 }
 
@@ -851,6 +997,54 @@ mod tests {
         assert_eq!(list[1].file_name, "002_first.md");
         assert_eq!(read_chapter(&dir, "001_second.md").unwrap().content, "second");
         assert_eq!(read_chapter(&dir, "002_first.md").unwrap().content, "first");
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn test_create_chapter_in_project_roundtrip() {
+        let dir = temp_dir("fltk-create-chapter");
+        create_project_structure(&dir, &ProjectMeta::default()).unwrap();
+
+        let chapter = create_chapter_in_project(&dir, "新しい章").unwrap();
+        assert!(chapter.meta.file_name.ends_with(".md"));
+        assert_eq!(chapter.content, "# 新しい章\n\n");
+
+        let body = "# 新しい章\n\n本文です。";
+        let meta = save_chapter_in_project(&dir, &chapter.meta.file_name, body).unwrap();
+        assert_eq!(meta.char_count, count_chars(body));
+        assert_eq!(
+            read_chapter(&dir, &chapter.meta.file_name).unwrap().content,
+            body
+        );
+        // 保存で project.json が読める状態を保つ（updated_at ほ更新）
+        let _ = read_project_meta(&dir).unwrap();
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn test_single_file_roundtrip_and_guards() {
+        let dir = temp_dir("fltk-single");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("quick.md");
+
+        create_single_file_at(&path).unwrap();
+        // 既存ファイルは上書きしない
+        assert!(create_single_file_at(&path).is_err());
+
+        let body = "単一ファイル本文";
+        let count = save_single_file_content(&path, body).unwrap();
+        assert_eq!(count, count_chars(body));
+
+        let opened = open_single_file(&path).unwrap();
+        assert_eq!(opened.content, body);
+        assert_eq!(opened.meta.title, "quick");
+
+        // .md 以外は開けない
+        let txt = dir.join("memo.txt");
+        fs::write(&txt, "text").unwrap();
+        assert!(open_single_file(&txt).is_err());
 
         fs::remove_dir_all(&dir).unwrap();
     }

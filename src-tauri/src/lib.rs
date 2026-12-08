@@ -1,6 +1,6 @@
 mod commands;
-mod models;
-mod storage;
+pub mod models;
+pub mod storage;
 
 use commands::*;
 
