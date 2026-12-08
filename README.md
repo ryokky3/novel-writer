@@ -8,7 +8,7 @@ Tauri 2（Rust）+ React + TypeScript + Vite + Tailwind CSS で構築されて�
 
 ## 起動方法
 
-前提: Node.js 20+ と Rust ツールチェーン（rustup）
+前提: Node.js 22+（推奨: 24 LTS）と Rust ツールチェーン（rustup）
 
 ```bash
 npm install          # 初回のみ
