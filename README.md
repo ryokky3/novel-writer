@@ -116,6 +116,11 @@ git tag v0.2.0
 git push origin v0.2.0   # リリースが作成される
 ```
 
+開発版（dev）を出したいときは、GitHub Actions の Release ワークフローを
+手動実行（workflow_dispatch）します。タグ入力（例: v0.1.0-dev.1）と
+「開発版として公開」にチェックすると、Windows / macOS / Linux の
+インストーラーを含むプレリリースが作成されます。タグを空欄にすると
+v0.1.0-dev.YYYYMMDD.<実行番号> が自動生成されます。
 ## 技術スタック
 
 - フロントエンド: React 19 / TypeScript / Vite / Tailwind CSS v4 / TipTap / Zustand /

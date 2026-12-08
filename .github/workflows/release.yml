@@ -4,6 +4,17 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "リリースタグ（空欄なら自動生成: v0.1.0-dev.YYYYMMDD.<実行番号>）"
+        required: false
+        type: string
+      prerelease:
+        description: "開発版（プレリリース）として公開"
+        required: true
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -57,16 +68,48 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
+      - name: Determine release tag
+        id: rel
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ -n "$INPUT_TAG" ]; then
+              TAG="$INPUT_TAG"
+            else
+              TAG="v0.1.0-dev.$(date +%Y%m%d).${GITHUB_RUN_NUMBER}"
+            fi
+            DRAFT=false
+            if [ "$INPUT_PRERELEASE" = "true" ]; then
+              PRERELEASE=true
+            else
+              PRERELEASE=false
+            fi
+          else
+            TAG="$GITHUB_REF_NAME"
+            DRAFT=true
+            PRERELEASE=false
+          fi
+          NAME="Novel Writer $TAG"
+          if [ "$PRERELEASE" = "true" ]; then
+            NAME="$NAME (dev)"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "draft=$DRAFT" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
       - run: npm ci
 
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Novel Writer ${{ github.ref_name }}"
+          tagName: ${{ steps.rel.outputs.tag }}
+          releaseName: ${{ steps.rel.outputs.name }}
           releaseBody: "Novel Writer のインストーラーです。Pixiv記法・Writening記法・青空文庫・EPUB・PDFへのエクスポートはアプリ内の「エクスポート」ボタンから利用できます。"
-          releaseDraft: true
-          prerelease: false
+          releaseDraft: ${{ steps.rel.outputs.draft }}
+          prerelease: ${{ steps.rel.outputs.prerelease }}
           projectPath: .
           args: ${{ matrix.args }}
