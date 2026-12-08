@@ -1,6 +1,18 @@
 import { create } from "zustand";
 import * as tauri from "../lib/tauri";
 import {
+  clampZoom,
+  DEFAULT_ZOOM,
+  parseStoredZoom,
+  WINDOW_PRESETS,
+  zoomInValue,
+  zoomOutValue,
+  ZOOM_STORAGE_KEY,
+  type WindowPresetName,
+  type WindowPresetSelection,
+} from "../lib/displaySettings";
+import { applyWindowPresetSize } from "../lib/windowControl";
+import {
   extractCharacterCandidates,
   extractForeshadowingCandidates,
   generateScenes,
@@ -41,6 +53,10 @@ export type EditorState = {
   charGoal: number | null;
   darkMode: boolean;
 
+  // --- 表示倍率・ウィンドウサイズ ---
+  zoom: number;
+  windowPreset: WindowPresetSelection;
+
   // --- Phase 2: プロット管理（オプション） ---
   plotEnabled: boolean;
   activeView: "write" | "plot" | "idea";
@@ -67,6 +83,14 @@ export type EditorState = {
   toggleFocusMode: () => void;
   setCharGoal: (n: number | null) => void;
   toggleDarkMode: () => void;
+
+  // 表示倍率・ウィンドウサイズ アクション
+  setZoom: (z: number) => void;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  resetZoom: () => void;
+  setWindowPreset: (name: WindowPresetName) => void;
+  setWindowPresetField: (name: WindowPresetSelection) => void;
 
   // Phase 2 アクション
   setPlotEnabled: (v: boolean) => void;
@@ -229,6 +253,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       (localStorage.getItem("novel-writer:dark") === null &&
         window.matchMedia("(prefers-color-scheme: dark)").matches)),
 
+  zoom:
+    typeof window !== "undefined"
+      ? parseStoredZoom(localStorage.getItem(ZOOM_STORAGE_KEY))
+      : DEFAULT_ZOOM,
+  windowPreset: "small",
+
   plotEnabled:
     typeof window !== "undefined" && localStorage.getItem("novel-writer:plot") === "1",
   activeView: "write",
@@ -259,6 +289,28 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       }
       return { darkMode: next };
     }),
+
+  // ---------- 表示倍率・ウィンドウサイズ ----------
+
+  setZoom: (z) => {
+    const v = clampZoom(z);
+    try {
+      localStorage.setItem(ZOOM_STORAGE_KEY, String(v));
+    } catch {
+      // ignore
+    }
+    set({ zoom: v });
+  },
+  zoomIn: () => get().setZoom(zoomInValue(get().zoom)),
+  zoomOut: () => get().setZoom(zoomOutValue(get().zoom)),
+  resetZoom: () => get().setZoom(DEFAULT_ZOOM),
+  setWindowPreset: (name) => {
+    set({ windowPreset: name });
+    void applyWindowPresetSize(WINDOW_PRESETS[name]).catch(() => {
+      set({ statusMessage: "ウィンドウサイズを変更できませんでした" });
+    });
+  },
+  setWindowPresetField: (name) => set({ windowPreset: name }),
   // ---------- Phase 2: プロット管理 ----------
 
   setPlotEnabled: (v) => {

@@ -2,6 +2,13 @@ import { useEffect, useState } from "react";
 import { useCurrentEditor } from "@tiptap/react";
 import { useEditorStore } from "../stores/editorStore";
 import * as tauri from "../lib/tauri";
+import {
+  formatZoom,
+  WINDOW_PRESETS,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  type WindowPresetName,
+} from "../lib/displaySettings";
 import { ExportDialog } from "./export/ExportDialog";
 import { SearchDialog } from "./search/SearchDialog";
 import { SyncDialog } from "./sync/SyncDialog";
@@ -27,6 +34,12 @@ export function Toolbar() {
   const setPlotEnabled = useEditorStore((s) => s.setPlotEnabled);
   const activeView = useEditorStore((s) => s.activeView);
   const setActiveView = useEditorStore((s) => s.setActiveView);
+  const zoom = useEditorStore((s) => s.zoom);
+  const zoomIn = useEditorStore((s) => s.zoomIn);
+  const zoomOut = useEditorStore((s) => s.zoomOut);
+  const resetZoom = useEditorStore((s) => s.resetZoom);
+  const windowPreset = useEditorStore((s) => s.windowPreset);
+  const setWindowPreset = useEditorStore((s) => s.setWindowPreset);
 
   const { editor } = useCurrentEditor();
 
@@ -254,6 +267,49 @@ export function Toolbar() {
           <button onClick={toggleDarkMode} className={toggleClass(darkMode)} title="ダークモードの切替">
             ダーク
           </button>
+          <span className="mx-1 h-4 w-px bg-gray-300 dark:bg-gray-600" aria-hidden="true" />
+          <button
+            onClick={zoomOut}
+            disabled={zoom <= ZOOM_MIN}
+            className={plainClass}
+            title="表示倍率を縮小 (Ctrl+-)"
+            aria-label="表示倍率を縮小"
+          >
+            −
+          </button>
+          <button
+            onClick={resetZoom}
+            className={plainClass + " min-w-12 text-center tabular-nums"}
+            title="表示倍率を100%に戻す (Ctrl+0)"
+          >
+            {formatZoom(zoom)}
+          </button>
+          <button
+            onClick={zoomIn}
+            disabled={zoom >= ZOOM_MAX}
+            className={plainClass}
+            title="表示倍率を拡大 (Ctrl++)"
+            aria-label="表示倍率を拡大"
+          >
+            ＋
+          </button>
+          <select
+            value={windowPreset}
+            onChange={(e) => setWindowPreset(e.target.value as WindowPresetName)}
+            className="px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
+            title="ウィンドウサイズ"
+            aria-label="ウィンドウサイズ"
+          >
+            {(Object.entries(WINDOW_PRESETS) as [
+              WindowPresetName,
+              (typeof WINDOW_PRESETS)[WindowPresetName],
+            ][]).map(([name, preset]) => (
+              <option key={name} value={name}>
+                {preset.label}（{preset.width}×{preset.height}）
+              </option>
+            ))}
+            {windowPreset === "custom" && <option value="custom">カスタム</option>}
+          </select>
           <button
             onClick={() => {
               if (!plotEnabled) setShowPlotDialog(true);

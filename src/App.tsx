@@ -9,6 +9,12 @@ import { PlotBoard } from "./components/plot/PlotBoard";
 import { IdeaBoard } from "./components/idea/IdeaBoard";
 import { useEditorStore } from "./stores/editorStore";
 import * as tauri from "./lib/tauri";
+import {
+  applyDisplayZoom,
+  restoreSavedWindow,
+  watchWindowState,
+} from "./lib/windowControl";
+import { presetNameForSize } from "./lib/displaySettings";
 
 function App() {
   const openQuickWrite = useEditorStore((s) => s.openQuickWrite);
@@ -20,6 +26,7 @@ function App() {
   const quickWriteContent = useEditorStore((s) => s.quickWriteContent);
   const activeChapterContent = useEditorStore((s) => s.activeChapterContent);
   const activeChapterFile = useEditorStore((s) => s.activeChapterFile);
+  const zoom = useEditorStore((s) => s.zoom);
 
   const isQuick = mode === "quick-write";
   const initialContent = isQuick ? quickWriteContent : activeChapterContent;
@@ -70,6 +77,31 @@ function App() {
     document.documentElement.classList.toggle("dark", darkMode);
   }, [darkMode]);
 
+  // 表示倍率の適用（起動時にも保存済み倍率が反映される）
+  useEffect(() => {
+    void applyDisplayZoom(zoom);
+  }, [zoom]);
+
+  // ウィンドウ状態の復元と、手動変更の保存・プリセット判定
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    let cancelled = false;
+    (async () => {
+      await restoreSavedWindow();
+      const stop = await watchWindowState((s) => {
+        useEditorStore
+          .getState()
+          .setWindowPresetField(presetNameForSize(s.width, s.height));
+      });
+      if (cancelled) stop();
+      else cleanup = stop;
+    })();
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, []);
+
   // キーボードショートカット: Ctrl+S / Esc（フォーカス終了）
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -78,6 +110,15 @@ function App() {
         e.preventDefault();
         if (s.mode === "quick-write") s.saveQuickWrite();
         else s.saveChapter();
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) {
+        e.preventDefault();
+        s.zoomIn();
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === "-" || e.key === "_")) {
+        e.preventDefault();
+        s.zoomOut();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "0") {
+        e.preventDefault();
+        s.resetZoom();
       } else if (e.key === "Escape" && s.focusMode) {
         s.toggleFocusMode();
       }
