@@ -1,0 +1,4 @@
+/src/target/
+**/*.md.bak
+/.superpowers/
+/DESIGN.md
