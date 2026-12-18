@@ -1,0 +1,23 @@
+[package]
+name = "novel-writer"
+version = "0.1.0"
+edition = "2021"
+description = "Local-first novel writer (Slint edition)"
+license = "MIT"
+
+[lib]
+name = "novel_writer"
+path = "src/lib.rs"
+
+[[bin]]
+name = "novel-writer"
+path = "src/bin/slint_app.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+slint = "1"
+rfd = "0.15"
+
+[profile.release]
+opt-level = 2
