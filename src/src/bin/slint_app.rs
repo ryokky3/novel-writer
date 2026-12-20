@@ -182,6 +182,37 @@ slint::slint! {
         }
     }
 
+    component MiniButton inherits Rectangle {
+        in property <string> text;
+        in property <bool> primary;
+        in property <bool> danger;
+        in property <bool> dark-mode: false;
+        in property <int> theme: 0;
+        property <brush> primary-bg: dark-mode ? (theme == 1 ? #e5e5e5 : theme == 2 ? #7d9bdb : theme == 3 ? #8fc07f : theme == 4 ? #e88ca0 : #b23b2e) : (theme == 1 ? #171717 : theme == 2 ? #2b4c9b : theme == 3 ? #3f6b3a : theme == 4 ? #c24b5f : #b23b2e);
+        property <brush> primary-fg: dark-mode ? (theme == 1 ? #171717 : theme == 2 ? #141d31 : theme == 3 ? #182219 : theme == 4 ? #241a1b : #ffffff) : #ffffff;
+        property <brush> hover-bg: dark-mode ? (theme == 1 ? #2d2d2d : theme == 2 ? #27374f : theme == 3 ? #2c3d31 : theme == 4 ? #423038 : #33302c) : (theme == 1 ? #e5e5e5 : theme == 2 ? #e2e8f3 : theme == 3 ? #e3eddc : theme == 4 ? #f9e8e6 : #efebe4);
+        property <brush> main-fg: dark-mode ? (theme == 1 ? #e5e5e5 : theme == 2 ? #dbe4f3 : theme == 3 ? #dce8dc : theme == 4 ? #f3e0dc : #e7e5e4) : (theme == 1 ? #171717 : theme == 2 ? #1e2a3a : theme == 3 ? #22301f : theme == 4 ? #3d2521 : #292524);
+        property <brush> border-line: dark-mode ? (theme == 1 ? #404040 : theme == 2 ? #334158 : theme == 3 ? #3d5244 : theme == 4 ? #573b3d : #44403c) : (theme == 1 ? #e5e5e5 : theme == 2 ? #d5dce8 : theme == 3 ? #d8e2d2 : theme == 4 ? #f0d9d4 : #e7e5e4);
+        callback clicked;
+        accessible-role: AccessibleRole.button;
+        accessible-label: root.text;
+        height: 26px;
+        width: max(26px, label.preferred-width + 14px);
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: root.danger ? (root.dark-mode ? #7a3a32 : #eed9d2) : (root.primary ? root.primary-bg : root.border-line);
+        background: root.primary ? root.primary-bg : (ta-mb.has-hover ? root.hover-bg : transparent);
+        ta-mb := TouchArea { clicked => { root.clicked(); } mouse-cursor: pointer; }
+        HorizontalLayout {
+            padding-left: 7px; padding-right: 7px; alignment: center;
+            label := Text {
+                text: root.text;
+                color: root.primary ? root.primary-fg : root.danger ? (root.dark-mode ? #f0a49c : #b3402a) : root.main-fg;
+                font-size: 12px; font-weight: 600; vertical-alignment: center;
+            }
+        }
+    }
+
     export component MainWindow inherits Window {
         title: app-title;
         min-width: 720px;
@@ -226,6 +257,9 @@ slint::slint! {
         in-out property <bool> show-ruby: false;
         in-out property <bool> show-sync: false;
         in-out property <bool> show-plot-enable: false;
+        in-out property <bool> show-plot-board: false;
+        in-out property <length> plot-pane-width: 600px;
+        property <length> plot-pane-w: max(360px, min(root.plot-pane-width, root.width - 347px));
 
         in-out property <string> export-format: "Markdown";
         in-out property <bool> export-include-header: true;
@@ -291,6 +325,78 @@ slint::slint! {
         callback sync-choice(string, bool);
         callback sync-execute;
 
+        // 0 = 構成, 1 = 人物, 2 = 伏線
+        in-out property <int> plot-tab: 0;
+        // 人物タブ内: 0 = キャラクター, 1 = 相関図
+        in-out property <int> cast-view: 0;
+        in-out property <bool> show-tools: false;
+        in-out property <bool> details-open: false;
+        in-out property <bool> adding-scene: false;
+        in-out property <bool> adding-char: false;
+        in-out property <bool> adding-fore: false;
+        in-out property <bool> adding-rel: false;
+        in-out property <string> plot-status: "";
+        in-out property <[SceneRow]> scenes;
+        in-out property <[CharRow]> characters;
+        in-out property <[RelRow]> relationships;
+        in-out property <[ForeshadowRow]> foreshadowing;
+        in-out property <[GraphNode]> graph-nodes;
+        in-out property <[GraphEdge]> graph-edges;
+        in-out property <[CandidateRow]> cand-chars;
+        in-out property <[ForeshadowCandRow]> cand-fore;
+
+        in-out property <string> scene-title: "";
+        in-out property <string> scene-chapter: "";
+        in-out property <string> scene-summary: "";
+        in-out property <string> scene-place: "";
+        in-out property <string> scene-time: "";
+        in-out property <string> scene-chars: "";
+        in-out property <string> sel-scene-id: "";
+
+        in-out property <string> char-name: "";
+        in-out property <string> char-role: "主人公";
+        in-out property <string> char-desc: "";
+        in-out property <string> char-tags: "";
+        in-out property <string> char-chapters: "";
+        in-out property <string> sel-char-id: "";
+
+        in-out property <string> rel-from: "";
+        in-out property <string> rel-to: "";
+        in-out property <string> rel-label: "";
+
+        in-out property <string> fore-title: "";
+        in-out property <string> fore-status: "未回収";
+        in-out property <string> fore-desc: "";
+        in-out property <string> fore-planted: "";
+        in-out property <string> fore-resolved: "";
+        in-out property <string> fore-tags: "";
+        in-out property <string> sel-fore-id: "";
+
+        callback chapter-open(string);
+        callback chapter-move(string, bool);
+        callback scene-activated(string);
+        callback scene-add;
+        callback scene-save;
+        callback scene-delete;
+        callback char-activated(string);
+        callback char-add;
+        callback char-save;
+        callback char-delete;
+        callback rel-add;
+        callback rel-delete(string);
+        callback fore-activated(string);
+        callback fore-add;
+        callback fore-save;
+        callback fore-delete;
+        callback generate-candidates;
+        callback approve-char(string);
+        callback generate-scenes;
+        callback approve-fore(string, string);
+        callback apply-template(string);
+        callback close-window;
+
+
+
         public function jump-to(s: int, e: int) {
             editor.set-selection-offsets(s, e);
             editor.focus();
@@ -298,6 +404,7 @@ slint::slint! {
         public function undo-edit() { if (!root.vertical-mode) { editor.undo(); } }
         public function redo-edit() { if (!root.vertical-mode) { editor.redo(); } }
         public function focus-editor() { editor.focus(); }
+        public function focus-plot-board() { plot-focus.focus(); }
 
         property <brush> canvas-bg: theme == 1 ? (dark ? #171717 : #eeeeee) : theme == 2 ? (dark ? #141d31 : #e6ebf2) : theme == 3 ? (dark ? #182219 : #e8eee3) : theme == 4 ? (dark ? #241a1b : #f9ebe8) : (dark ? #171412 : #f1efe9);
         property <brush> panel-bg: theme == 1 ? (dark ? #262626 : #f5f5f5) : theme == 2 ? (dark ? #1f2a44 : #eef1f6) : theme == 3 ? (dark ? #26352a : #f2f5ef) : theme == 4 ? (dark ? #3a2628 : #fdf3f2) : (dark ? #292524 : #f7f6f3);
@@ -308,8 +415,12 @@ slint::slint! {
         property <brush> sub-fg: theme == 1 ? (dark ? #a3a3a3 : #737373) : theme == 2 ? (dark ? #93a5c4 : #5b6b82) : theme == 3 ? (dark ? #9db8a4 : #5f7263) : theme == 4 ? (dark ? #c4a09a : #96706a) : (dark ? #a8a29e : #78716c);
         property <brush> accent: theme == 1 ? (dark ? #e5e5e5 : #171717) : theme == 2 ? (dark ? #7d9bdb : #2b4c9b) : theme == 3 ? (dark ? #8fc07f : #3f6b3a) : theme == 4 ? (dark ? #e88ca0 : #c24b5f) : #b23b2e;
         property <brush> border-line: theme == 1 ? (dark ? #404040 : #e5e5e5) : theme == 2 ? (dark ? #334158 : #d5dce8) : theme == 3 ? (dark ? #3d5244 : #d8e2d2) : theme == 4 ? (dark ? #573b3d : #f0d9d4) : (dark ? #44403c : #e7e5e4);
+        property <brush> accent-fg: theme == 1 ? (dark ? #171717 : #ffffff) : theme == 2 ? (dark ? #141d31 : #ffffff) : theme == 3 ? (dark ? #182219 : #ffffff) : theme == 4 ? (dark ? #241a1b : #ffffff) : #ffffff;
+        property <brush> danger-line: dark ? (theme == 1 ? #7a3a32 : theme == 2 ? #6b3540 : theme == 3 ? #6b4038 : theme == 4 ? #7a3a46 : #7a3a32) : (theme == 1 ? #eed9d2 : theme == 2 ? #ecd9dd : theme == 3 ? #e6ddd0 : theme == 4 ? #f0d6dc : #eed9d2);
 
         outer-vl := VerticalLayout {
+            x: 0px; y: 0px;
+            width: 100%; height: 100%;
             alignment: stretch;
             // ---------- quiet writing header ----------
             Rectangle {
@@ -342,6 +453,7 @@ slint::slint! {
                 preferred-height: 0px;
 
                 editor-area := Rectangle {
+                    horizontal-stretch: 1;
                     clip: true;
                     background: editor-bg;
                         editor := EditorTextEdit {
@@ -391,18 +503,404 @@ slint::slint! {
                             HorizontalLayout {
                                 width: parent.width; height: parent.height;
                                 padding-left: parent.width < 900px ? 6px : 12px; padding-right: parent.width < 900px ? 6px : 12px; padding-top: 4px; padding-bottom: 4px; spacing: parent.width < 900px ? 6px : 12px; alignment: stretch;
-                                Text { text: root.status-text; color: main-fg; font-size: 12px; vertical-alignment: center; overflow: elide; width: parent.width < 900px ? 120px : 200px; }
+                                Text { text: root.status-text; color: main-fg; font-size: 12px; vertical-alignment: center; overflow: elide; width: parent.width < 900px ? (parent.width < 480px ? 84px : 120px) : 200px; }
                                 Text { text: root.dirty ? "● 未保存" : "保存済み"; color: root.dirty ? (dark ? #e08a76 : #b3402a) : sub-fg; font-size: 12px; vertical-alignment: center; }
                                 Text { text: root.char-count + " 字"; color: main-fg; font-size: 12px; vertical-alignment: center; }
                                 Text { text: root.last-saved-text; color: sub-fg; font-size: 11px; vertical-alignment: center; visible: parent.width >= 900px; }
                                 Rectangle { width: 0px; horizontal-stretch: 1; }
-                                Text { text: "目標"; color: main-fg; font-size: 12px; vertical-alignment: center; }
-                                LineEdit { width: parent.width < 760px ? 76px : 90px; text <=> root.goal-input; placeholder-text: "字数目標"; edited => { } accepted => { root.apply-goal(); } }
-                                FlatButton { dark-mode: root.dark; theme: root.theme; text: "適用"; clicked => { root.apply-goal(); } }
-                                Text { text: root.goal-info; color: sub-fg; font-size: 12px; vertical-alignment: center; visible: parent.width >= 900px; }
+                                if parent.width >= 450px: Text { text: "目標"; color: main-fg; font-size: 12px; vertical-alignment: center; }
+                                if parent.width >= 450px: LineEdit { width: parent.width < 760px ? 76px : 90px; text <=> root.goal-input; placeholder-text: "字数目標"; edited => { } accepted => { root.apply-goal(); } }
+                                if parent.width >= 450px: FlatButton { dark-mode: root.dark; theme: root.theme; text: "適用"; clicked => { root.apply-goal(); } }
+                                if parent.width >= 450px: Text { text: root.goal-info; color: sub-fg; font-size: 12px; vertical-alignment: center; visible: parent.width >= 900px; }
                                 FlatButton { dark-mode: root.dark; theme: root.theme; text: "保存"; primary: true; clicked => { root.save(); } }
                             }
                         }
+                }
+                Rectangle {
+                    visible: root.show-plot-board;
+                    width: root.show-plot-board ? 7px : 0px; height: 100%;
+                    background: root.panel-bg;
+                    Rectangle { x: 3px; y: 0px; width: 1px; height: 100%; background: ta-div.has-hover || ta-div.pressed ? root.accent : root.border-line; }
+                    ta-div := TouchArea {
+                        x: 0px; y: 0px; width: 100%; height: 100%;
+                        mouse-cursor: ew-resize;
+                        moved => {
+                            root.plot-pane-width = max(560px, min(root.plot-pane-width - (self.mouse-x - self.pressed-x), max(560px, root.width - 347px)));
+                        }
+                    }
+                }
+                Rectangle {
+                    visible: root.show-plot-board;
+                    width: root.show-plot-board ? root.plot-pane-w : 0px; height: 100%;
+                    background: root.canvas-bg;
+                    clip: true;
+                    plot-focus := FocusScope {
+                        width: 100%; height: 100%;
+                        key-pressed(event) => {
+                            if (event.text == Key.Escape) { root.close-window(); return accept; }
+                            return reject;
+                        }
+                        VerticalLayout {
+                            x: 0px; y: 0px;
+                            width: 100%; height: 100%;
+                            // ---------- header ----------
+                            Rectangle {
+                                height: 48px; background: panel-bg;
+                                HorizontalLayout {
+                                    width: parent.width;
+                                    padding: 7px; spacing: 6px; alignment: stretch;
+                                    Text { text: "プロット"; font-size: 14px; font-weight: 700; color: root.main-fg; height: 34px; vertical-alignment: center; }
+                                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "構成"; toggled: root.plot-tab == 0; clicked => { root.plot-tab = 0; root.details-open = false; root.show-tools = false; } }
+                                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "人物"; toggled: root.plot-tab == 1; clicked => { root.plot-tab = 1; root.details-open = false; root.show-tools = false; } }
+                                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "伏線"; toggled: root.plot-tab == 2; clicked => { root.plot-tab = 2; root.details-open = false; root.show-tools = false; } }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "…"; toggled: root.show-tools; clicked => { root.show-tools = !root.show-tools; } }
+                                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "閉じる"; clicked => { root.close-window(); } }
+                                }
+                            }
+
+                            // ---------- 構成: 章立て + シーン ----------
+                            if root.plot-tab == 0: HorizontalLayout {
+                                padding: 14px; spacing: 14px;
+
+                                // 左列: 章 + シーン一覧
+                                VerticalLayout {
+                                    width: 220px; spacing: 10px;
+                                    // 章
+                                    VerticalLayout {
+                                        vertical-stretch: 1; min-height: 0px; spacing: 6px;
+                                        Text { text: "章"; font-size: 13px; font-weight: 700; color: root.main-fg; height: 20px; vertical-alignment: center; }
+                                        Text { text: "クリックで執筆、↑↓ で並び替え"; font-size: 11px; color: root.sub-fg; wrap: word-wrap; }
+                                        Rectangle { vertical-stretch: 1; min-height: 0px; clip: true;
+                                            flick-ch := Flickable {
+                                                width: 100%; height: 100%; content-height: ch-layout.preferred-height;
+                                                ch-layout := VerticalLayout { width: flick-ch.width; alignment: start; spacing: 4px;
+                                                    for ch in root.chapters: Rectangle { height: 38px; border-radius: 8px; background: ta-pchapter.has-hover ? root.sel-bg : root.sheet-bg;
+                                                        ta-pchapter := TouchArea { width: parent.width - 58px; height: parent.height; clicked => { root.chapter-open(ch.file); } mouse-cursor: pointer; }
+                                                        Text { x: 10px; y: 3px; width: parent.width - 70px; text: ch.title; color: root.main-fg; font-size: 13px; overflow: elide; }
+                                                        Text { x: 10px; y: 21px; width: parent.width - 70px; text: ch.file; color: root.sub-fg; font-size: 10px; overflow: elide; }
+                                                        MiniButton { x: parent.width - 54px; y: 6px; text: "↑"; dark-mode: root.dark; theme: root.theme; clicked => { root.chapter-move(ch.file, true); } }
+                                                        MiniButton { x: parent.width - 26px; y: 6px; text: "↓"; dark-mode: root.dark; theme: root.theme; clicked => { root.chapter-move(ch.file, false); } }
+                                                    }
+                                                    if root.chapters.length == 0: Text { text: "章がありません"; color: root.sub-fg; font-size: 12px; }
+                                                }
+                                            }
+                                        }
+
+                                    }
+                                    // シーン一覧
+                                    VerticalLayout {
+                                        vertical-stretch: 1; min-height: 0px; spacing: 8px;
+                                        HorizontalLayout { width: parent.width; spacing: 6px; alignment: stretch;
+                                            Text { text: "シーン"; font-size: 13px; font-weight: 700; color: root.main-fg; height: 34px; vertical-alignment: center; }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            FlatButton { dark-mode: root.dark; theme: root.theme; text: "＋ 追加"; primary: true; clicked => {
+                                                root.sel-scene-id = ""; root.scene-title = ""; root.scene-chapter = ""; root.scene-summary = "";
+                                                root.scene-place = ""; root.scene-time = ""; root.scene-chars = "";
+                                                root.adding-scene = true; root.details-open = false;
+                                            } }
+                                        }
+                                        Rectangle { vertical-stretch: 1; min-height: 0px; clip: true;
+                                            flick-sc := Flickable {
+                                                width: 100%; height: 100%; content-height: sc-layout.preferred-height;
+                                                sc-layout := VerticalLayout { width: flick-sc.width; alignment: start; spacing: 4px;
+                                                    for s in root.scenes: Rectangle { height: 46px; border-radius: 8px; background: root.sel-scene-id == s.id ? root.sel-bg : root.sheet-bg;
+                                                        ta-sc := TouchArea { clicked => { root.scene-activated(s.id); root.adding-scene = false; root.details-open = false; } mouse-cursor: pointer; }
+                                                        Text { x: 10px; y: 4px; width: parent.width - 20px; text: s.title; font-size: 13px; color: root.main-fg; overflow: elide; }
+                                                        Text { x: 10px; y: 24px; width: parent.width - 20px; text: s.chapter == "" ? "章未設定" : s.chapter; font-size: 11px; color: root.sub-fg; overflow: elide; }
+                                                    }
+                                                    if root.scenes.length == 0: Text { text: "シーンはまだありません"; color: root.sub-fg; font-size: 12px; }
+                                                }
+                                            }
+                                        }
+
+                                    }
+
+                                }
+
+                                // シーン詳細
+                                Rectangle {
+                                    horizontal-stretch: 1; background: root.sheet-bg; border-color: root.border-line; border-width: 1px; border-radius: 10px; clip: true;
+                                    if root.sel-scene-id == "" && !root.adding-scene: VerticalLayout {
+                                        alignment: center; spacing: 6px;
+                                        Text { text: "シーンを選ぶか「＋ 追加」で作成"; color: root.sub-fg; font-size: 13px; horizontal-alignment: center; }
+                                    }
+                                    if root.sel-scene-id != "" || root.adding-scene: Flickable {
+                                        width: 100%; height: 100%; content-height: sd-layout.preferred-height;
+                                        sd-layout := VerticalLayout { width: parent.width; padding: 16px; spacing: 8px; alignment: start;
+                                            Text { text: root.adding-scene ? "新しいシーン" : "シーン"; font-size: 15px; font-weight: 700; color: root.main-fg; }
+                                            Text { text: "タイトル"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                            LineEdit { text <=> root.scene-title; }
+                                            Text { text: "要約"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                            TextEdit { height: 120px; text <=> root.scene-summary; font-size: 13px; wrap: word-wrap; }
+                                            HorizontalLayout { spacing: 6px; alignment: start;
+                                                FlatButton { dark-mode: root.dark; theme: root.theme; text: root.details-open ? "詳細を閉じる" : "詳細を表示"; toggled: root.details-open; clicked => { root.details-open = !root.details-open; } }
+                                            }
+                                            if root.details-open: VerticalLayout { spacing: 8px; alignment: start;
+                                                Text { text: "紐づく章"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                LineEdit { text <=> root.scene-chapter; placeholder-text: "章ファイル名（例: 001_第一章.md）"; }
+                                                Text { text: "場所"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                LineEdit { text <=> root.scene-place; placeholder-text: "どこで起きるか"; }
+                                                Text { text: "物語内時間"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                LineEdit { text <=> root.scene-time; placeholder-text: "いつ起きるか"; }
+                                                Text { text: "登場キャラ"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                LineEdit { text <=> root.scene-chars; placeholder-text: "名前を「、」区切り"; }
+                                            }
+                                            HorizontalLayout { width: parent.width - 32px; spacing: 8px; alignment: stretch;
+                                                FlatButton { dark-mode: root.dark; theme: root.theme; text: root.adding-scene ? "追加" : "保存"; primary: true; clicked => {
+                                                    if (root.adding-scene) { root.scene-add(); if (root.scene-title != "") { root.adding-scene = false; } }
+                                                    else { root.scene-save(); }
+                                                } }
+                                                if root.adding-scene: FlatButton { dark-mode: root.dark; theme: root.theme; text: "キャンセル"; clicked => { root.adding-scene = false; root.sel-scene-id = ""; } }
+                                                Rectangle { horizontal-stretch: 1; }
+                                                if !root.adding-scene: FlatButton { dark-mode: root.dark; theme: root.theme; text: "削除"; danger: true; clicked => { root.scene-delete(); root.adding-scene = false; } }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ---------- 人物: キャラクター + 相関図 ----------
+                            if root.plot-tab == 1: VerticalLayout {
+                                padding: 14px; spacing: 10px;
+                                HorizontalLayout { spacing: 6px; alignment: start;
+                                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "キャラクター"; toggled: root.cast-view == 0; clicked => { root.cast-view = 0; root.details-open = false; } }
+                                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "相関図"; toggled: root.cast-view == 1; clicked => { root.cast-view = 1; root.details-open = false; } }
+                                }
+
+                                if root.cast-view == 0: HorizontalLayout {
+                                    spacing: 14px; vertical-stretch: 1; min-height: 0px;
+                                    VerticalLayout {
+                                        width: root.plot-pane-w < 700px ? 200px : 260px; spacing: 8px;
+                                        HorizontalLayout { width: parent.width; spacing: 6px; alignment: stretch;
+                                            Text { text: "キャラクター"; font-size: 13px; font-weight: 700; color: root.main-fg; height: 34px; vertical-alignment: center; }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            FlatButton { dark-mode: root.dark; theme: root.theme; text: "＋ 追加"; primary: true; clicked => {
+                                                root.sel-char-id = ""; root.char-name = ""; root.char-role = "主人公"; root.char-desc = ""; root.char-tags = ""; root.char-chapters = "";
+                                                root.adding-char = true; root.details-open = false;
+                                            } }
+                                        }
+                                        Rectangle { vertical-stretch: 1; min-height: 0px; clip: true;
+                                            flick-chr := Flickable {
+                                                width: 100%; height: 100%; content-height: chr-layout.preferred-height;
+                                                chr-layout := VerticalLayout { width: flick-chr.width; alignment: start; spacing: 4px;
+                                                    for c in root.characters: Rectangle { height: 46px; border-radius: 8px; background: root.sel-char-id == c.id ? root.sel-bg : root.sheet-bg;
+                                                        ta-chr := TouchArea { clicked => { root.char-activated(c.id); root.adding-char = false; root.details-open = false; } mouse-cursor: pointer; }
+                                                        Text { x: 10px; y: 4px; width: parent.width - 20px; text: c.name + "（" + c.role + "）"; font-size: 13px; color: root.main-fg; overflow: elide; }
+                                                        Text { x: 10px; y: 24px; width: parent.width - 20px; text: c.chapters == "" ? "登場章なし" : c.chapters; font-size: 11px; color: root.sub-fg; overflow: elide; }
+                                                    }
+                                                    if root.characters.length == 0: Text { text: "キャラクターはまだいません"; color: root.sub-fg; font-size: 12px; }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 1; background: root.sheet-bg; border-color: root.border-line; border-width: 1px; border-radius: 10px; clip: true;
+                                        if root.sel-char-id == "" && !root.adding-char: VerticalLayout {
+                                            alignment: center; spacing: 6px;
+                                            Text { text: "キャラクターを選ぶか「＋ 追加」で作成"; color: root.sub-fg; font-size: 13px; horizontal-alignment: center; }
+                                        }
+                                        if root.sel-char-id != "" || root.adding-char: Flickable {
+                                            width: 100%; height: 100%; content-height: cd-layout.preferred-height;
+                                            cd-layout := VerticalLayout { width: parent.width; padding: 16px; spacing: 8px; alignment: start;
+                                                Text { text: root.adding-char ? "新しいキャラクター" : "キャラクター"; font-size: 15px; font-weight: 700; color: root.main-fg; }
+                                                Text { text: "名前"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                LineEdit { text <=> root.char-name; }
+                                                Text { text: "役割"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                ComboBox { width: 220px; model: ["主人公", "ヒロイン", "脇役", "敵役", "その他"]; current-value <=> root.char-role; }
+                                                Text { text: "説明"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                TextEdit { height: 120px; text <=> root.char-desc; font-size: 13px; wrap: word-wrap; }
+                                                HorizontalLayout { spacing: 6px; alignment: start;
+                                                    FlatButton { dark-mode: root.dark; theme: root.theme; text: root.details-open ? "詳細を閉じる" : "詳細を表示"; toggled: root.details-open; clicked => { root.details-open = !root.details-open; } }
+                                                }
+                                                if root.details-open: VerticalLayout { spacing: 8px; alignment: start;
+                                                    Text { text: "タグ"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                    LineEdit { text <=> root.char-tags; placeholder-text: "「、」区切り"; }
+                                                    Text { text: "登場章"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                    LineEdit { text <=> root.char-chapters; placeholder-text: "章ファイル名を「、」区切り"; }
+                                                    Text { text: "削除すると、相関図の関係とシーンの登場キャラからも外れます。"; font-size: 11px; color: root.sub-fg; wrap: word-wrap; }
+                                                }
+                                                HorizontalLayout { width: parent.width - 32px; spacing: 8px; alignment: stretch;
+                                                    FlatButton { dark-mode: root.dark; theme: root.theme; text: root.adding-char ? "追加" : "保存"; primary: true; clicked => {
+                                                        if (root.adding-char) { root.char-add(); if (root.char-name != "") { root.adding-char = false; } }
+                                                        else { root.char-save(); }
+                                                    } }
+                                                    if root.adding-char: FlatButton { dark-mode: root.dark; theme: root.theme; text: "キャンセル"; clicked => { root.adding-char = false; root.sel-char-id = ""; } }
+                                                    Rectangle { horizontal-stretch: 1; }
+                                                    if !root.adding-char: FlatButton { dark-mode: root.dark; theme: root.theme; text: "削除"; danger: true; clicked => { root.char-delete(); root.adding-char = false; } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if root.cast-view == 1: VerticalLayout {
+                                    spacing: 8px; vertical-stretch: 1; min-height: 0px;
+                                    Rectangle {
+                                        vertical-stretch: 1; min-height: 180px; background: root.sheet-bg; border-color: root.border-line; border-width: 1px; border-radius: 10px; clip: true;
+                                        Rectangle {
+                                            x: (parent.width - 520px) / 2; y: (parent.height - 320px) / 2; width: 520px; height: 320px;
+                                            for e in root.graph-edges: Path {
+                                                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                                                viewbox-x: 0; viewbox-y: 0; viewbox-width: parent.width / 1px; viewbox-height: parent.height / 1px;
+                                                stroke: root.sub-fg; stroke-width: 1.5px;
+                                                MoveTo { x: e.x1; y: e.y1; }
+                                                LineTo { x: e.x2; y: e.y2; }
+                                            }
+                                            for n in root.graph-nodes: Rectangle {
+                                                x: n.x * 1px - 36px; y: n.y * 1px - 14px; width: 72px; height: 28px; border-radius: 14px; background: root.accent;
+                                                Text { text: n.name; color: root.accent-fg; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; width: 72px; height: 28px; }
+                                            }
+                                        }
+                                        if root.graph-nodes.length == 0: Text { text: "キャラクターを登録すると、ここに相関図が表示されます。"; color: root.sub-fg; font-size: 12px; x: 14px; y: 14px; }
+                                    }
+                                    if !root.adding-rel: HorizontalLayout { alignment: start;
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "＋ 関係を追加"; primary: true; clicked => { root.rel-from = ""; root.rel-to = ""; root.rel-label = ""; root.adding-rel = true; } }
+                                    }
+                                    if root.adding-rel: HorizontalLayout { spacing: 6px; alignment: start;
+                                        LineEdit { width: root.plot-pane-w < 700px ? 96px : 150px; text <=> root.rel-from; placeholder-text: "キャラA"; }
+                                        Text { text: "→"; height: 34px; vertical-alignment: center; color: root.main-fg; }
+                                        LineEdit { width: root.plot-pane-w < 700px ? 96px : 150px; text <=> root.rel-to; placeholder-text: "キャラB"; }
+                                        LineEdit { width: root.plot-pane-w < 700px ? 120px : 180px; text <=> root.rel-label; placeholder-text: "関係（例: 友人）"; }
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "追加"; primary: true; clicked => { root.rel-add(); if (root.rel-from != "" && root.rel-to != "") { root.adding-rel = false; root.rel-from = ""; root.rel-to = ""; root.rel-label = ""; } } }
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "キャンセル"; clicked => { root.adding-rel = false; } }
+                                    }
+                                    if root.relationships.length == 0: Text { text: "関係はまだありません"; font-size: 12px; color: root.sub-fg; }
+                                    if root.relationships.length > 0: Rectangle {
+                                        height: 120px; clip: true;
+                                        flick-rel := Flickable {
+                                            width: 100%; height: 100%; content-height: rel-layout.preferred-height;
+                                            rel-layout := VerticalLayout { width: flick-rel.width; alignment: start; spacing: 4px;
+                                                for r in root.relationships: Rectangle { height: 38px; border-radius: 8px; background: root.sheet-bg;
+                                                    Text { x: 10px; y: 0px; width: parent.width - 84px; height: 38px; vertical-alignment: center; text: r.from + " → " + r.to + "  " + r.label; font-size: 13px; color: root.main-fg; overflow: elide; }
+                                                    FlatButton { x: parent.width - 70px; y: 2px; dark-mode: root.dark; theme: root.theme; text: "削除"; danger: true; clicked => { root.rel-delete(r.id); } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ---------- 伏線 ----------
+                            if root.plot-tab == 2: HorizontalLayout {
+                                padding: 14px; spacing: 14px;
+                                VerticalLayout {
+                                    width: root.plot-pane-w < 700px ? 220px : 280px; spacing: 8px;
+                                    HorizontalLayout { width: parent.width; spacing: 6px; alignment: stretch;
+                                        Text { text: "伏線"; font-size: 13px; font-weight: 700; color: root.main-fg; height: 34px; vertical-alignment: center; }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "＋ 追加"; primary: true; clicked => {
+                                            root.sel-fore-id = ""; root.fore-title = ""; root.fore-status = "未回収"; root.fore-desc = "";
+                                            root.fore-planted = ""; root.fore-resolved = ""; root.fore-tags = "";
+                                            root.adding-fore = true; root.details-open = false;
+                                        } }
+                                    }
+                                    Rectangle { vertical-stretch: 1; min-height: 0px; clip: true;
+                                        flick-fore := Flickable {
+                                            width: 100%; height: 100%; content-height: fore-layout.preferred-height;
+                                            fore-layout := VerticalLayout { width: flick-fore.width; alignment: start; spacing: 4px;
+                                                for f in root.foreshadowing: Rectangle { height: 48px; border-radius: 8px; background: root.sel-fore-id == f.id ? root.sel-bg : root.sheet-bg;
+                                                    Rectangle { x: 0px; y: 0px; width: 4px; height: parent.height; background: f.status == "未回収" ? #f59e0b : transparent; }
+                                                    ta-fore := TouchArea { clicked => { root.fore-activated(f.id); root.adding-fore = false; root.details-open = false; } mouse-cursor: pointer; }
+                                                    Text { x: 12px; y: 4px; width: parent.width - 24px; text: f.title; font-size: 13px; color: root.main-fg; overflow: elide; }
+                                                    Text { x: 12px; y: 25px; width: parent.width - 24px; text: f.status + (f.planted == "" ? "" : "  張 " + f.planted) + (f.resolved == "" ? "" : " → " + f.resolved); font-size: 11px; color: root.sub-fg; overflow: elide; }
+                                                }
+                                                if root.foreshadowing.length == 0: Text { text: "伏線はまだありません"; color: root.sub-fg; font-size: 12px; }
+                                            }
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1; background: root.sheet-bg; border-color: root.border-line; border-width: 1px; border-radius: 10px; clip: true;
+                                    if root.sel-fore-id == "" && !root.adding-fore: VerticalLayout {
+                                        alignment: center; spacing: 6px;
+                                        Text { text: "伏線を選ぶか「＋ 追加」で作成"; color: root.sub-fg; font-size: 13px; horizontal-alignment: center; }
+                                    }
+                                    if root.sel-fore-id != "" || root.adding-fore: Flickable {
+                                        width: 100%; height: 100%; content-height: fd-layout.preferred-height;
+                                        fd-layout := VerticalLayout { width: parent.width; padding: 16px; spacing: 8px; alignment: start;
+                                            Text { text: root.adding-fore ? "新しい伏線" : "伏線"; font-size: 15px; font-weight: 700; color: root.main-fg; }
+                                            Text { text: "タイトル"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                            LineEdit { text <=> root.fore-title; }
+                                            Text { text: "状態"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                            ComboBox { width: 180px; model: ["未回収", "回収済み"]; current-value <=> root.fore-status; }
+                                            Text { text: "説明"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                            TextEdit { height: 120px; text <=> root.fore-desc; font-size: 13px; wrap: word-wrap; }
+                                            HorizontalLayout { spacing: 6px; alignment: start;
+                                                FlatButton { dark-mode: root.dark; theme: root.theme; text: root.details-open ? "詳細を閉じる" : "詳細を表示"; toggled: root.details-open; clicked => { root.details-open = !root.details-open; } }
+                                            }
+                                            if root.details-open: VerticalLayout { spacing: 8px; alignment: start;
+                                                Text { text: "張った章"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                LineEdit { text <=> root.fore-planted; placeholder-text: "章ファイル名"; }
+                                                Text { text: "回収した章"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                LineEdit { text <=> root.fore-resolved; placeholder-text: "章ファイル名"; }
+                                                Text { text: "タグ"; font-size: 12px; font-weight: 600; color: root.sub-fg; }
+                                                LineEdit { text <=> root.fore-tags; placeholder-text: "「、」区切り"; }
+                                            }
+                                            HorizontalLayout { width: parent.width - 32px; spacing: 8px; alignment: stretch;
+                                                FlatButton { dark-mode: root.dark; theme: root.theme; text: root.adding-fore ? "追加" : "保存"; primary: true; clicked => {
+                                                    if (root.adding-fore) { root.fore-add(); if (root.fore-title != "") { root.adding-fore = false; } }
+                                                    else { root.fore-save(); }
+                                                } }
+                                                if root.adding-fore: FlatButton { dark-mode: root.dark; theme: root.theme; text: "キャンセル"; clicked => { root.adding-fore = false; root.sel-fore-id = ""; } }
+                                                Rectangle { horizontal-stretch: 1; }
+                                                if !root.adding-fore: FlatButton { dark-mode: root.dark; theme: root.theme; text: "削除"; danger: true; clicked => { root.fore-delete(); root.adding-fore = false; } }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ---------- footer ----------
+                            Rectangle {
+                                height: 30px; background: panel-bg;
+                                HorizontalLayout {
+                                    width: parent.width;
+                                    padding-left: 12px; padding-right: 12px;
+                                    Text { text: root.plot-status; color: root.sub-fg; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                                }
+                            }
+                        }
+
+                        // ---------- tools panel (逆生成・テンプレート) ----------
+                        if root.show-tools: Rectangle {
+                            x: parent.width - self.width - 12px; y: 52px; width: min(430px, parent.width - 24px); height: min(560px, parent.height - 66px);
+                            background: root.panel-bg; border-color: root.border-line; border-width: 1px; border-radius: 12px; clip: true;
+                            flick-tools := Flickable {
+                                width: 100%; height: 100%; content-height: tools-layout.preferred-height;
+                                tools-layout := VerticalLayout { width: flick-tools.width; padding: 16px; spacing: 10px; alignment: start;
+                                    HorizontalLayout { width: parent.width - 32px; spacing: 6px; alignment: stretch;
+                                        Text { text: "逆生成・テンプレート"; font-size: 15px; font-weight: 700; color: root.main-fg; height: 34px; vertical-alignment: center; }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "閉じる"; clicked => { root.show-tools = false; } }
+                                    }
+                                    Text { text: "執筆済みの章から候補を探す"; font-size: 12px; color: root.sub-fg; }
+                                    HorizontalLayout { spacing: 8px; alignment: start;
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "候補を生成"; primary: true; clicked => { root.generate-candidates(); } }
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "シーンを自動生成"; clicked => { root.generate-scenes(); } }
+                                    }
+                                    Text { text: "キャラ候補"; font-size: 12px; font-weight: 700; color: root.main-fg; }
+                                    if root.cand-chars.length == 0: Text { text: "候補はまだありません"; font-size: 12px; color: root.sub-fg; }
+                                    for c in root.cand-chars: HorizontalLayout { spacing: 8px; alignment: start;
+                                        Text { width: 318px; text: c.name + "（" + c.count + "回 / " + c.reason + "）"; font-size: 12px; color: root.main-fg; wrap: word-wrap; }
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "追加"; clicked => { root.approve-char(c.name); } }
+                                    }
+                                    Text { text: "伏線候補"; font-size: 12px; font-weight: 700; color: root.main-fg; }
+                                    if root.cand-fore.length == 0: Text { text: "候補はまだありません"; font-size: 12px; color: root.sub-fg; }
+                                    for f in root.cand-fore: HorizontalLayout { spacing: 8px; alignment: start;
+                                        Text { width: 318px; text: f.text + "（" + f.kind + " / " + f.chapter + "）"; font-size: 12px; color: root.main-fg; wrap: word-wrap; }
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "追加"; clicked => { root.approve-fore(f.text, f.chapter); } }
+                                    }
+                                    Text { text: "テンプレートをシーンに一括適用"; font-size: 12px; color: root.sub-fg; }
+                                    HorizontalLayout { spacing: 8px; alignment: start;
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "三幕構成"; clicked => { root.apply-template("三幕構成"); } }
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "起承転結"; clicked => { root.apply-template("起承転結"); } }
+                                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "英雄の旅"; clicked => { root.apply-template("英雄の旅"); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -674,276 +1172,7 @@ slint::slint! {
                 }
             }
         }
-    }
 
-    export component PlotWindow inherits Window {
-        title: "プロットボード";
-        min-width: 860px; min-height: 560px;
-        preferred-width: 980px; preferred-height: 680px;
-        background: canvas-bg;
-
-        in-out property <bool> dark: false;
-        in-out property <int> theme: 0;
-        in-out property <int> plot-tab: 0;
-        in-out property <string> plot-status: "";
-        in-out property <[ChapterRow]> chapters;
-        in-out property <[SceneRow]> scenes;
-        in-out property <[CharRow]> characters;
-        in-out property <[RelRow]> relationships;
-        in-out property <[ForeshadowRow]> foreshadowing;
-        in-out property <[GraphNode]> graph-nodes;
-        in-out property <[GraphEdge]> graph-edges;
-        in-out property <[CandidateRow]> cand-chars;
-        in-out property <[ForeshadowCandRow]> cand-fore;
-
-        in-out property <string> scene-title: "";
-        in-out property <string> scene-chapter: "";
-        in-out property <string> scene-summary: "";
-        in-out property <string> scene-place: "";
-        in-out property <string> scene-time: "";
-        in-out property <string> scene-chars: "";
-        in-out property <string> sel-scene-id: "";
-
-        in-out property <string> char-name: "";
-        in-out property <string> char-role: "主人公";
-        in-out property <string> char-desc: "";
-        in-out property <string> char-tags: "";
-        in-out property <string> char-chapters: "";
-        in-out property <string> sel-char-id: "";
-
-        in-out property <string> rel-from: "";
-        in-out property <string> rel-to: "";
-        in-out property <string> rel-label: "";
-
-        in-out property <string> fore-title: "";
-        in-out property <string> fore-status: "未回収";
-        in-out property <string> fore-desc: "";
-        in-out property <string> fore-planted: "";
-        in-out property <string> fore-resolved: "";
-        in-out property <string> fore-tags: "";
-        in-out property <string> sel-fore-id: "";
-
-        callback chapter-open(string);
-        callback chapter-move(string, bool);
-        callback scene-activated(string);
-        callback scene-add;
-        callback scene-save;
-        callback scene-delete;
-        callback char-activated(string);
-        callback char-add;
-        callback char-save;
-        callback char-delete;
-        callback rel-add;
-        callback rel-delete(string);
-        callback fore-activated(string);
-        callback fore-add;
-        callback fore-save;
-        callback fore-delete;
-        callback generate-candidates;
-        callback approve-char(string);
-        callback generate-scenes;
-        callback approve-fore(string, string);
-        callback apply-template(string);
-        callback close-window;
-
-        property <brush> canvas-bg: theme == 1 ? (dark ? #171717 : #eeeeee) : theme == 2 ? (dark ? #141d31 : #e6ebf2) : theme == 3 ? (dark ? #182219 : #e8eee3) : theme == 4 ? (dark ? #241a1b : #f9ebe8) : (dark ? #171412 : #f1efe9);
-        property <brush> panel-bg: theme == 1 ? (dark ? #262626 : #f5f5f5) : theme == 2 ? (dark ? #1f2a44 : #eef1f6) : theme == 3 ? (dark ? #26352a : #f2f5ef) : theme == 4 ? (dark ? #3a2628 : #fdf3f2) : (dark ? #292524 : #f7f6f3);
-        property <brush> sheet-bg: dark ? (theme == 1 ? #262626 : theme == 2 ? #1f2a44 : theme == 3 ? #26352a : theme == 4 ? #3a2628 : #292524) : #ffffff;
-        property <brush> sel-bg: theme == 1 ? (dark ? #333333 : #e5e5e5) : theme == 2 ? (dark ? #31435f : #dbe6f7) : theme == 3 ? (dark ? #33473a : #ddebd6) : theme == 4 ? (dark ? #4d3238 : #f7dde0) : (dark ? #44403c : #e7e5df);
-        property <brush> border-line: theme == 1 ? (dark ? #404040 : #e5e5e5) : theme == 2 ? (dark ? #334158 : #d5dce8) : theme == 3 ? (dark ? #3d5244 : #d8e2d2) : theme == 4 ? (dark ? #573b3d : #f0d9d4) : (dark ? #44403c : #e7e5e4);
-        property <brush> accent: theme == 1 ? (dark ? #e5e5e5 : #171717) : theme == 2 ? (dark ? #7d9bdb : #2b4c9b) : theme == 3 ? (dark ? #8fc07f : #3f6b3a) : theme == 4 ? (dark ? #e88ca0 : #c24b5f) : #b23b2e;
-        property <brush> accent-fg: theme == 1 ? (dark ? #171717 : #ffffff) : theme == 2 ? (dark ? #141d31 : #ffffff) : theme == 3 ? (dark ? #182219 : #ffffff) : theme == 4 ? (dark ? #241a1b : #ffffff) : #ffffff;
-        property <brush> main-fg: theme == 1 ? (dark ? #e5e5e5 : #171717) : theme == 2 ? (dark ? #dbe4f3 : #1e2a3a) : theme == 3 ? (dark ? #dce8dc : #22301f) : theme == 4 ? (dark ? #f3e0dc : #3d2521) : (dark ? #e7e5e4 : #292524);
-        property <brush> sub-fg: theme == 1 ? (dark ? #a3a3a3 : #737373) : theme == 2 ? (dark ? #93a5c4 : #5b6b82) : theme == 3 ? (dark ? #9db8a4 : #5f7263) : theme == 4 ? (dark ? #c4a09a : #96706a) : (dark ? #a8a29e : #78716c);
-
-        VerticalLayout {
-            Rectangle {
-                height: 44px; background: panel-bg;
-                HorizontalLayout {
-                    padding: 6px; spacing: 6px; alignment: start;
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "章立て"; toggled: root.plot-tab == 0; clicked => { root.plot-tab = 0; } }
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "シーンカード"; toggled: root.plot-tab == 1; clicked => { root.plot-tab = 1; } }
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "キャラクター"; toggled: root.plot-tab == 2; clicked => { root.plot-tab = 2; } }
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "相関図"; toggled: root.plot-tab == 3; clicked => { root.plot-tab = 3; } }
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "伏線"; toggled: root.plot-tab == 4; clicked => { root.plot-tab = 4; } }
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "逆生成・テンプレート"; toggled: root.plot-tab == 5; clicked => { root.plot-tab = 5; } }
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "閉じる"; clicked => { root.close-window(); } }
-                }
-            }
-            // 章立てツリー
-            if root.plot-tab == 0: VerticalLayout {
-                padding: 10px; spacing: 6px;
-                Text { text: "ドラッグの代わりに ↑↓ ボタンで並び替えます（連番付け直しとプロット参照の追随を行います）。クリックで執筆へ移動します。"; font-size: 12px; color: sub-fg; wrap: word-wrap; }
-                ScrollView { VerticalLayout { alignment: start; spacing: 4px;
-                    for ch in root.chapters: HorizontalLayout { spacing: 6px;
-                        Rectangle { width: 520px; height: 32px; border-radius: 8px; background: ta-pchapter.has-hover ? root.sel-bg : sheet-bg;
-                            ta-pchapter :=TouchArea { clicked => { root.chapter-open(ch.file); } mouse-cursor: pointer; }
-                            Text { x: 10px; width: 500px; text: ch.title + "  (" + ch.file + ")"; color: root.main-fg; font-size: 13px; vertical-alignment: center; }
-                        }
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "↑"; clicked => { root.chapter-move(ch.file, true); } }
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "↓"; clicked => { root.chapter-move(ch.file, false); } }
-                    }
-                } }
-            }
-
-            // シーンカード
-            if root.plot-tab == 1: HorizontalLayout {
-                padding: 10px; spacing: 10px;
-                VerticalLayout {
-                    width: 380px; spacing: 4px;
-                    ScrollView { VerticalLayout { alignment: start; spacing: 4px;
-                        for s in root.scenes: Rectangle { height: 40px; border-radius: 8px; background: root.sel-scene-id == s.id ? root.sel-bg : sheet-bg;
-                            ta-scene :=TouchArea { clicked => { root.scene-activated(s.id); } mouse-cursor: pointer; }
-                            VerticalLayout { padding: 6px; Text { text: s.title; font-size: 13px; color: root.main-fg; } Text { text: s.chapter; font-size: 11px; color: root.sub-fg; } }
-                        }
-                    } }
-                }
-                VerticalLayout {
-                    spacing: 6px; alignment: start;
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "タイトル"; } LineEdit { width: 320px; text <=> root.scene-title; } }
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "紐づく章"; } LineEdit { width: 320px; text <=> root.scene-chapter; placeholder-text: "章ファイル名 例 001_第一章.md"; } }
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "場所"; } LineEdit { width: 320px; text <=> root.scene-place; } }
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "物語内時間"; } LineEdit { width: 320px; text <=> root.scene-time; } }
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "登場キャラ"; } LineEdit { width: 320px; text <=> root.scene-chars; placeholder-text: "名前を 、 区切り"; } }
-                    Text { text: "要約"; font-size: 12px; color: main-fg; }
-                    TextEdit { height: 160px; text <=> root.scene-summary; font-size: 13px; wrap: word-wrap; }
-                    HorizontalLayout { spacing: 6px;
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "新規追加"; primary: true; clicked => { root.scene-add(); } }
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "保存"; clicked => { root.scene-save(); } }
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "削除"; danger: true; clicked => { root.scene-delete(); } }
-                    }
-                }
-            }
-
-            // キャラクター
-            if root.plot-tab == 2: HorizontalLayout {
-                padding: 10px; spacing: 10px;
-                VerticalLayout {
-                    width: 380px; spacing: 4px;
-                    ScrollView { VerticalLayout { alignment: start; spacing: 4px;
-                        for c in root.characters: Rectangle { height: 44px; border-radius: 8px; background: root.sel-char-id == c.id ? root.sel-bg : sheet-bg;
-                            ta-char :=TouchArea { clicked => { root.char-activated(c.id); } mouse-cursor: pointer; }
-                            VerticalLayout { padding: 6px; Text { text: c.name + "（" + c.role + "）"; font-size: 13px; color: root.main-fg; } Text { text: c.chapters; font-size: 11px; color: root.sub-fg; } }
-                        }
-                    } }
-                }
-                VerticalLayout {
-                    spacing: 6px; alignment: start;
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "名前"; } LineEdit { width: 320px; text <=> root.char-name; } }
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "役割"; } ComboBox { width: 200px; model: ["主人公", "ヒロイン", "脇役", "敵役", "その他"]; current-value <=> root.char-role; } }
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "タグ"; } LineEdit { width: 320px; text <=> root.char-tags; placeholder-text: "、区切り"; } }
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "登場章"; } LineEdit { width: 320px; text <=> root.char-chapters; placeholder-text: "章ファイル名を、区切り"; } }
-                    Text { text: "説明"; font-size: 12px; color: main-fg; }
-                    TextEdit { height: 140px; text <=> root.char-desc; font-size: 13px; wrap: word-wrap; }
-                    HorizontalLayout { spacing: 6px;
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "新規追加"; primary: true; clicked => { root.char-add(); } }
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "保存"; clicked => { root.char-save(); } }
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "削除"; danger: true; clicked => { root.char-delete(); } }
-                    }
-                    Text { text: "削除時は関連する相関図の関係とシーンのキャラ参照も除去されます。"; font-size: 11px; color: sub-fg; wrap: word-wrap; }
-                }
-            }
-
-            // 相関図
-            if root.plot-tab == 3: VerticalLayout {
-                padding: 10px; spacing: 8px;
-                HorizontalLayout { spacing: 6px;
-                    LineEdit { width: 170px; text <=> root.rel-from; placeholder-text: "キャラA"; }
-                    Text { text: "→"; vertical-alignment: center; color: main-fg; }
-                    LineEdit { width: 170px; text <=> root.rel-to; placeholder-text: "キャラB"; }
-                    LineEdit { width: 170px; text <=> root.rel-label; placeholder-text: "関係（例: 友人）"; }
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "関係を追加"; primary: true; clicked => { root.rel-add(); } }
-                }
-                Rectangle {
-                    height: 300px; background: sheet-bg; border-color: border-line; border-width: 1px; border-radius: 6px;
-                    for e in root.graph-edges: Path {
-                        stroke: sub-fg; stroke-width: 1.5px;
-                        MoveTo { x: e.x1; y: e.y1; }
-                        LineTo { x: e.x2; y: e.y2; }
-                    }
-                    for n in root.graph-nodes: Rectangle {
-                        x: n.x * 1px - 36px; y: n.y * 1px - 14px; width: 72px; height: 28px; border-radius: 14px; background: accent;
-                        Text { text: n.name; color: accent-fg; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; width: 72px; height: 28px; }
-                    }
-                    if root.graph-nodes.length == 0: Text { text: "キャラクターを登録すると円形に配置されます。"; color: sub-fg; font-size: 12px; x: 12px; y: 12px; }
-                }
-                ScrollView { height: 110px; VerticalLayout { alignment: start; spacing: 4px;
-                    for r in root.relationships: HorizontalLayout { spacing: 6px;
-                        Text { width: 420px; text: r.from + " → " + r.to + " : " + r.label; font-size: 13px; color: main-fg; vertical-alignment: center; }
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "削除"; danger: true; clicked => { root.rel-delete(r.id); } }
-                    }
-                } }
-            }
-
-            // 伏線管理
-            if root.plot-tab == 4: HorizontalLayout {
-                padding: 10px; spacing: 10px;
-                VerticalLayout {
-                    width: 380px; spacing: 4px;
-                    ScrollView { VerticalLayout { alignment: start; spacing: 4px;
-                        for f in root.foreshadowing: Rectangle { height: 44px; border-radius: 8px; background: root.sel-fore-id == f.id ? root.sel-bg : sheet-bg;
-                            Rectangle { width: 5px; height: 44px; background: f.status == "未回収" ? #f59e0b : transparent; }
-                            ta-fore :=TouchArea { clicked => { root.fore-activated(f.id); } mouse-cursor: pointer; }
-                            VerticalLayout { x: 8px; padding: 6px; Text { text: f.title + "（" + f.status + "）"; font-size: 13px; color: root.main-fg; } Text { text: f.planted + " → " + f.resolved; font-size: 11px; color: root.sub-fg; } }
-                        }
-                    } }
-                }
-                VerticalLayout {
-                    spacing: 6px; alignment: start;
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "タイトル"; } LineEdit { width: 320px; text <=> root.fore-title; } }
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "状態"; } ComboBox { width: 160px; model: ["未回収", "回収済み"]; current-value <=> root.fore-status; } }
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "張った章"; } LineEdit { width: 320px; text <=> root.fore-planted; placeholder-text: "章ファイル名"; } }
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "回収した章"; } LineEdit { width: 320px; text <=> root.fore-resolved; placeholder-text: "章ファイル名"; } }
-                    HorizontalLayout { spacing: 6px; FieldLabel { dark-mode: root.dark; theme: root.theme; label: "タグ"; } LineEdit { width: 320px; text <=> root.fore-tags; } }
-                    Text { text: "説明（未回収は左枠が琥珀色で強調されます）"; font-size: 12px; color: main-fg; }
-                    TextEdit { height: 130px; text <=> root.fore-desc; font-size: 13px; wrap: word-wrap; }
-                    HorizontalLayout { spacing: 6px;
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "新規追加"; primary: true; clicked => { root.fore-add(); } }
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "保存"; clicked => { root.fore-save(); } }
-                        FlatButton { dark-mode: root.dark; theme: root.theme; text: "削除"; danger: true; clicked => { root.fore-delete(); } }
-                    }
-                }
-            }
-
-            // 逆生成・テンプレート
-            if root.plot-tab == 5: VerticalLayout {
-                padding: 10px; spacing: 8px;
-                Text { text: "逆生成（AI不使用のヒューリスティクス）: 執筆済みの章からキャラ・シーン・伏線候補を検出します。"; font-size: 12px; color: sub-fg; wrap: word-wrap; }
-                HorizontalLayout { spacing: 6px;
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "候補を生成"; primary: true; clicked => { root.generate-candidates(); } }
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "シーン未登録の章からシーンを自動生成"; clicked => { root.generate-scenes(); } }
-                }
-                HorizontalLayout { spacing: 6px;
-                    Text { text: "テンプレートを一括適用:"; font-size: 12px; color: main-fg; vertical-alignment: center; }
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "三幕構成"; clicked => { root.apply-template("三幕構成"); } }
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "起承転結"; clicked => { root.apply-template("起承転結"); } }
-                    FlatButton { dark-mode: root.dark; theme: root.theme; text: "英雄の旅"; clicked => { root.apply-template("英雄の旅"); } }
-                }
-                HorizontalLayout {
-                    spacing: 10px;
-                    VerticalLayout {
-                        spacing: 4px;
-                        Text { text: "キャラ候補"; font-weight: 700; font-size: 13px; color: main-fg; }
-                        ScrollView { width: 440px; VerticalLayout { alignment: start; spacing: 4px;
-                            for c in root.cand-chars: HorizontalLayout { spacing: 6px;
-                                Text { width: 300px; text: c.name + " (" + c.count + "回 / " + c.reason + ")"; font-size: 12px; color: main-fg; vertical-alignment: center; wrap: word-wrap; }
-                                FlatButton { dark-mode: root.dark; theme: root.theme; text: "承認して追加"; clicked => { root.approve-char(c.name); } }
-                            }
-                        } }
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        Text { text: "伏線候補"; font-weight: 700; font-size: 13px; color: main-fg; }
-                        ScrollView { width: 440px; VerticalLayout { alignment: start; spacing: 4px;
-                            for f in root.cand-fore: HorizontalLayout { spacing: 6px;
-                                Text { width: 300px; text: f.text + " [" + f.kind + " / " + f.chapter + "]"; font-size: 12px; color: main-fg; vertical-alignment: center; wrap: word-wrap; }
-                                FlatButton { dark-mode: root.dark; theme: root.theme; text: "承認して追加"; clicked => { root.approve-fore(f.text, f.chapter); } }
-                            }
-                        } }
-                    }
-                }
-            }
-        }
     }
 
     export component IdeaWindow inherits Window {
@@ -1205,9 +1434,10 @@ fn load_plot_and_ideas(state: &mut State) {
     }
 }
 
-fn refresh_plot(pui: &PlotWindow, state: &State) {
+fn refresh_plot(pui: &MainWindow, state: &State) {
     pui.set_dark(state.settings.dark.unwrap_or(false));
 pui.set_theme(state.settings.theme.min(4) as i32);
+    pui.set_plot_status(state.status.clone().into());
     pui.set_chapters(slint::ModelRc::new(slint::VecModel::from(chapter_rows(state))));
     let scenes: Vec<SceneRow> = state.plot.scenes.iter().map(|s| SceneRow { id: s.id.clone().into(), title: s.title.clone().into(), chapter: s.chapter_file.clone().into(), summary: s.summary.clone().into(), place: s.place.clone().into(), time: s.story_time.clone().into(), chars: s.characters.join("、").into() }).collect();
     pui.set_scenes(slint::ModelRc::new(slint::VecModel::from(scenes)));
@@ -1221,7 +1451,7 @@ pui.set_theme(state.settings.theme.min(4) as i32);
     let names: Vec<String> = state.plot.characters.iter().map(|c| c.name.clone()).collect();
     let mut nodes = Vec::new();
     let mut edges = Vec::new();
-    let (cx, cy, r) = (450f32, 150f32, 105f32);
+    let (cx, cy, r) = (260f32, 160f32, 105f32);
     for (i, n) in names.iter().enumerate() {
         let ang = -std::f32::consts::FRAC_PI_2 + (i as f32) * 2.0 * std::f32::consts::PI / (names.len().max(1) as f32);
         nodes.push(GraphNode { name: n.clone().into(), x: cx + r * ang.cos(), y: cy + r * ang.sin() });
@@ -1370,28 +1600,22 @@ fn project_chapter_contents(state: &State) -> Vec<(String, String)> {
     out
 }
 
-fn ensure_plot_window(state_rc: &Rc<RefCell<State>>, main_weak: &slint::Weak<MainWindow>, holder: &Rc<RefCell<Option<PlotWindow>>>, plot_timer: &Rc<slint::Timer>) {
-    if holder.borrow().is_some() {
-        if let Some(p) = holder.borrow().as_ref() { { let s = state_rc.borrow(); refresh_plot(p, &s); } let _ = p.show(); }
-        return;
-    }
-    let pui = match PlotWindow::new() { Ok(w) => w, Err(e) => { eprintln!("PlotWindowの作成に失敗しました: {e}"); std::process::exit(1); } };
-    let pweak = pui.as_weak();
+fn setup_plot_callbacks(ui: &MainWindow, ui_weak: &slint::Weak<MainWindow>, state_rc: &Rc<RefCell<State>>, plot_timer: &Rc<slint::Timer>) {
 
     {
-        let st = state_rc.clone(); let mw = main_weak.clone(); let pw = pweak.clone();
-        pui.on_chapter_open(move |file| {
-            if let (Some(mui), Some(p)) = (mw.upgrade(), pw.upgrade()) {
+        let st = state_rc.clone(); let uw = ui_weak.clone();
+        ui.on_chapter_open(move |file| {
+            if let Some(p) = uw.upgrade() {
                 let mut s = st.borrow_mut();
-                match load_chapter_into(&mui, &mut s, &file.to_string()) { Ok(()) => {}, Err(e) => { s.status = e; } }
-                refresh_main(&mui, &s);
-                let _ = p.hide();
+                match load_chapter_into(&p, &mut s, &file.to_string()) { Ok(()) => {}, Err(e) => { s.status = e; } }
+                refresh_main(&p, &s);
+                p.invoke_focus_editor();
             }
         });
     }
     {
-        let st = state_rc.clone(); let mw = main_weak.clone(); let pw = pweak.clone();
-        pui.on_chapter_move(move |file, up| {
+        let st = state_rc.clone(); let uw = ui_weak.clone();
+        ui.on_chapter_move(move |file, up| {
             let mut s = st.borrow_mut();
             if let Some(root) = s.project_root.clone() {
                 let mut order: Vec<String> = s.chapters.iter().map(|c| c.file_name.clone()).collect();
@@ -1409,14 +1633,14 @@ fn ensure_plot_window(state_rc: &Rc<RefCell<State>>, main_weak: &slint::Weak<Mai
                     }
                 }
             }
-            if let (Some(mui), Some(p)) = (mw.upgrade(), pw.upgrade()) { refresh_main(&mui, &s); refresh_plot(&p, &s); }
+            if let Some(p) = uw.upgrade() { refresh_main(&p, &s); refresh_plot(&p, &s); }
         });
     }
-    macro_rules! plot_refresh { ($pw:expr, $st:expr) => {{ if let Some(p) = $pw.upgrade() { refresh_plot(&p, &$st.borrow()); } }} }
+    macro_rules! plot_refresh { ($uw:expr, $st:expr) => {{ if let Some(p) = $uw.upgrade() { refresh_plot(&p, &$st.borrow()); } }} }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone();
-        pui.on_scene_activated(move |id| {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone();
+        ui.on_scene_activated(move |id| {
+            if let Some(p) = uw.upgrade() {
                 let s = st.borrow();
                 let cur_id = p.get_sel_scene_id().to_string();
                 if !cur_id.is_empty() && cur_id != id.as_str() {
@@ -1436,24 +1660,25 @@ fn ensure_plot_window(state_rc: &Rc<RefCell<State>>, main_weak: &slint::Weak<Mai
         let _ = &timer;
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_scene_add(move || {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_scene_add(move || {
             let mut s = st.borrow_mut();
-            if let Some(p) = pw.upgrade() {
+            if let Some(p) = uw.upgrade() {
                 if p.get_scene_title().trim().is_empty() { alert("シーン追加", "タイトルを入力してください"); drop(s); return; }
                 s.plot.scenes.push(Scene { id: tt::new_id("scene-"), title: p.get_scene_title().to_string(), chapter_file: p.get_scene_chapter().to_string(), summary: p.get_scene_summary().to_string(), place: p.get_scene_place().to_string(), story_time: p.get_scene_time().to_string(), characters: tt::split_tags(&p.get_scene_chars().to_string()) });
                 s.status = "シーンを追加しました".into(); p.set_plot_status(s.status.clone().into());
+                p.set_adding_scene(false);
                 p.set_sel_scene_id("".into()); p.set_scene_title("".into()); p.set_scene_chapter("".into()); p.set_scene_summary("".into()); p.set_scene_place("".into()); p.set_scene_time("".into()); p.set_scene_chars("".into());
             }
             drop(s);
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_scene_save(move || {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_scene_save(move || {
+            if let Some(p) = uw.upgrade() {
                 let id = p.get_sel_scene_id().to_string();
                 let mut s = st.borrow_mut();
                 if let Some(sc) = s.plot.scenes.iter_mut().find(|x| x.id == id) {
@@ -1464,25 +1689,25 @@ fn ensure_plot_window(state_rc: &Rc<RefCell<State>>, main_weak: &slint::Weak<Mai
                 s.status = "シーンを保存しました".into();
             }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_scene_delete(move || {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_scene_delete(move || {
+            if let Some(p) = uw.upgrade() {
                 let id = p.get_sel_scene_id().to_string();
                 { let mut s = st.borrow_mut(); s.plot.scenes.retain(|x| x.id != id); s.status = "シーンを削除しました".into(); }
                 p.set_sel_scene_id("".into());
             }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone();
-        pui.on_char_activated(move |id| {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone();
+        ui.on_char_activated(move |id| {
+            if let Some(p) = uw.upgrade() {
                 let s = st.borrow();
                 let cur_id = p.get_sel_char_id().to_string();
                 if !cur_id.is_empty() && cur_id != id.as_str() {
@@ -1502,25 +1727,27 @@ fn ensure_plot_window(state_rc: &Rc<RefCell<State>>, main_weak: &slint::Weak<Mai
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_char_add(move || {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_char_add(move || {
+            if let Some(p) = uw.upgrade() {
                 let mut s = st.borrow_mut();
                 if p.get_char_name().trim().is_empty() { alert("キャラ追加", "キャラ名を入力してください"); s.status = "キャラ名を入力してください".into(); }
                 else {
                     s.plot.characters.push(Character { id: tt::new_id("char-"), name: p.get_char_name().to_string(), role: p.get_char_role().to_string(), description: p.get_char_desc().to_string(), tags: tt::split_tags(&p.get_char_tags().to_string()), appearance_chapters: tt::split_tags(&p.get_char_chapters().to_string()) });
                     s.status = "キャラクターを追加しました".into();
+                    p.set_plot_status(s.status.clone().into());
+                    p.set_adding_char(false);
                     p.set_sel_char_id("".into()); p.set_char_name("".into()); p.set_char_desc("".into()); p.set_char_tags("".into()); p.set_char_chapters("".into());
                 }
             }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_char_save(move || {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_char_save(move || {
+            if let Some(p) = uw.upgrade() {
                 let id = p.get_sel_char_id().to_string();
                 let mut s = st.borrow_mut();
                 if let Some(c) = s.plot.characters.iter_mut().find(|x| x.id == id) {
@@ -1531,13 +1758,13 @@ fn ensure_plot_window(state_rc: &Rc<RefCell<State>>, main_weak: &slint::Weak<Mai
                 s.status = "キャラクターを保存しました".into();
             }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_char_delete(move || {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_char_delete(move || {
+            if let Some(p) = uw.upgrade() {
                 let id = p.get_sel_char_id().to_string();
                 let mut s = st.borrow_mut();
                 let name = s.plot.characters.iter().find(|c| c.id == id).map(|c| c.name.clone()).unwrap_or_default();
@@ -1550,34 +1777,34 @@ fn ensure_plot_window(state_rc: &Rc<RefCell<State>>, main_weak: &slint::Weak<Mai
                 p.set_sel_char_id("".into());
             }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_rel_add(move || {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_rel_add(move || {
+            if let Some(p) = uw.upgrade() {
                 let from = p.get_rel_from().to_string(); let to = p.get_rel_to().to_string();
                 let mut s = st.borrow_mut();
                 if from.trim().is_empty() || to.trim().is_empty() { alert("関係の追加", "関係の両方のキャラを入力してください"); s.status = "関係の両方のキャラを入力してください".into(); }
                 else { s.plot.relationships.push(Relationship { id: tt::new_id("rel-"), from_character: from, to_character: to, label: p.get_rel_label().to_string() }); s.status = "関係を追加しました".into(); }
             }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_rel_delete(move |id| {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_rel_delete(move |id| {
             { let mut s = st.borrow_mut(); s.plot.relationships.retain(|r| r.id != id.as_str()); s.status = "関係を削除しました".into(); }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone();
-        pui.on_fore_activated(move |id| {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone();
+        ui.on_fore_activated(move |id| {
+            if let Some(p) = uw.upgrade() {
                 let s = st.borrow();
                 let cur_id = p.get_sel_fore_id().to_string();
                 if !cur_id.is_empty() && cur_id != id.as_str() {
@@ -1596,23 +1823,25 @@ fn ensure_plot_window(state_rc: &Rc<RefCell<State>>, main_weak: &slint::Weak<Mai
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_fore_add(move || {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_fore_add(move || {
+            if let Some(p) = uw.upgrade() {
                 if p.get_fore_title().trim().is_empty() { alert("伏線の追加", "タイトルを入力してください"); return; }
                 let mut s = st.borrow_mut();
                 s.plot.foreshadowing.push(Foreshadowing { id: tt::new_id("fore-"), title: p.get_fore_title().to_string(), description: p.get_fore_desc().to_string(), status: p.get_fore_status().to_string(), planted_chapter: p.get_fore_planted().to_string(), resolved_chapter: p.get_fore_resolved().to_string(), tags: tt::split_tags(&p.get_fore_tags().to_string()) });
                 s.status = "伏線を追加しました".into();
+                p.set_plot_status(s.status.clone().into());
+                p.set_adding_fore(false);
                 p.set_sel_fore_id("".into()); p.set_fore_title("".into()); p.set_fore_desc("".into()); p.set_fore_planted("".into()); p.set_fore_resolved("".into()); p.set_fore_tags("".into());
             }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_fore_save(move || {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_fore_save(move || {
+            if let Some(p) = uw.upgrade() {
                 let id = p.get_sel_fore_id().to_string();
                 let mut s = st.borrow_mut();
                 if let Some(f) = s.plot.foreshadowing.iter_mut().find(|x| x.id == id) {
@@ -1623,31 +1852,31 @@ fn ensure_plot_window(state_rc: &Rc<RefCell<State>>, main_weak: &slint::Weak<Mai
                 s.status = "伏線を保存しました".into();
             }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_fore_delete(move || {
-            if let Some(p) = pw.upgrade() {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_fore_delete(move || {
+            if let Some(p) = uw.upgrade() {
                 let id = p.get_sel_fore_id().to_string();
                 { let mut s = st.borrow_mut(); s.plot.foreshadowing.retain(|f| f.id != id); s.status = "伏線を削除しました".into(); }
                 p.set_sel_fore_id("".into());
             }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone();
-        pui.on_generate_candidates(move || {
+        let st = state_rc.clone(); let uw = ui_weak.clone();
+        ui.on_generate_candidates(move || {
             { let mut s = st.borrow_mut(); let chapters = project_chapter_contents(&s); s.cand_chars = tt::generate_character_candidates(&chapters); s.cand_fore = tt::generate_foreshadow_candidates(&chapters); s.status = format!("キャラ候補{}件 / 伏線候補{}件", s.cand_chars.len(), s.cand_fore.len()); }
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_approve_char(move |name| {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_approve_char(move |name| {
             { let mut s = st.borrow_mut();
               if let Some(pos) = s.cand_chars.iter().position(|c| c.name == name.as_str()) {
                   let cand = s.cand_chars.remove(pos);
@@ -1655,47 +1884,58 @@ fn ensure_plot_window(state_rc: &Rc<RefCell<State>>, main_weak: &slint::Weak<Mai
                   s.status = "キャラ候補を承認して追加しました".into();
               } }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_generate_scenes(move || {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_generate_scenes(move || {
             { let mut s = st.borrow_mut(); let chapters = project_chapter_contents(&s); let new_scenes = tt::generate_scenes_for_unregistered(&chapters, &s.plot.scenes); let n = new_scenes.len(); s.plot.scenes.extend(new_scenes); s.status = format!("シーンを{}件自動生成しました", n); }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_approve_fore(move |text, chapter| {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_approve_fore(move |text, chapter| {
             { let mut s = st.borrow_mut();
               s.plot.foreshadowing.push(Foreshadowing { id: tt::new_id("fore-"), title: text.chars().take(40).collect(), description: text.to_string(), status: "未回収".into(), planted_chapter: chapter.to_string(), resolved_chapter: String::new(), tags: vec![] });
               s.cand_fore.retain(|c| c.text != text.as_str());
               s.status = "伏線候補を承認して追加しました".into(); }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let st = state_rc.clone(); let pw = pweak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
-        pui.on_apply_template(move |name| {
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let timer = plot_timer.clone(); let st2 = state_rc.clone();
+        ui.on_apply_template(move |name| {
             { let mut s = st.borrow_mut(); let mut scenes = tt::template_scenes(&name.to_string()); let n = scenes.len(); s.plot.scenes.append(&mut scenes); s.status = format!("テンプレート「{}」を{}件適用しました", name, n); }
             restart_save_timer(&timer, st2.clone(), true);
-            plot_refresh!(pw, st);
+            plot_refresh!(uw, st);
         });
     }
     {
-        let pw = pweak.clone(); let st = state_rc.clone();
-        pui.on_close_window(move || {
+        let uw = ui_weak.clone(); let st = state_rc.clone();
+        ui.on_close_window(move || {
             { let s = st.borrow(); if let Some(root) = &s.project_root { let _ = storage::save_plot_data(root, &s.plot); } }
-            if let Some(p) = pw.upgrade() { let _ = p.hide(); }
+            if let Some(p) = uw.upgrade() { p.set_show_plot_board(false); p.invoke_focus_editor(); }
         });
     }
 
-    { let s = state_rc.borrow(); refresh_plot(&pui, &s); pui.set_plot_status(s.status.clone().into()); }
-    *holder.borrow_mut() = Some(pui);
-    if let Some(p) = holder.borrow().as_ref() { let _ = p.show(); }
+}
+
+
+fn open_plot_board(ui: &MainWindow, state: &State) {
+    refresh_plot(ui, state);
+    let scale = ui.window().scale_factor().max(0.1) as f64;
+    let size = ui.window().size();
+    let lw = size.width as f64 / scale;
+    let lh = size.height as f64 / scale;
+    if lw < 1100.0 || lh < 620.0 {
+        ui.window().set_size(slint::LogicalSize::new(lw.max(1100.0) as f32, lh.max(620.0) as f32));
+    }
+    ui.set_show_plot_board(true);
+    ui.invoke_focus_plot_board();
 }
 
 fn ensure_idea_window(state_rc: &Rc<RefCell<State>>, holder: &Rc<RefCell<Option<IdeaWindow>>>, idea_timer: &Rc<slint::Timer>, dark: bool) {
@@ -1861,8 +2101,8 @@ fn main() {
     let plot_timer: Rc<slint::Timer> = Rc::new(slint::Timer::default());
     let idea_timer: Rc<slint::Timer> = Rc::new(slint::Timer::default());
     let poll_timer: Rc<slint::Timer> = Rc::new(slint::Timer::default());
-    let plot_holder: Rc<RefCell<Option<PlotWindow>>> = Rc::new(RefCell::new(None));
     let idea_holder: Rc<RefCell<Option<IdeaWindow>>> = Rc::new(RefCell::new(None));
+    setup_plot_callbacks(&ui, &ui_weak, &state_rc, &plot_timer);
 
     // window size/position restore
     {
@@ -2114,7 +2354,7 @@ fn main() {
 
     // ---- display ----
     {
-        let st = state_rc.clone(); let uw = ui_weak.clone(); let ph = plot_holder.clone(); let ih = idea_holder.clone();
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let ih = idea_holder.clone();
         ui.on_toggle_dark(move || {
             if let Some(u) = uw.upgrade() {
                 let mut s = st.borrow_mut();
@@ -2124,11 +2364,10 @@ fn main() {
                 drop(s);
                 let sb = st.borrow();
                 u.set_dark(sb.settings.dark.unwrap_or(false));
-                if let Some(p) = ph.borrow().as_ref() { p.set_dark(sb.settings.dark.unwrap_or(false)); }
                 if let Some(w) = ih.borrow().as_ref() { w.set_dark(sb.settings.dark.unwrap_or(false)); }
             }
         });
-        let st = state_rc.clone(); let uw = ui_weak.clone(); let ph = plot_holder.clone(); let ih = idea_holder.clone();
+        let st = state_rc.clone(); let uw = ui_weak.clone(); let ih = idea_holder.clone();
         ui.on_set_theme(move |idx| {
             if let Some(u) = uw.upgrade() {
                 let mut s = st.borrow_mut();
@@ -2137,7 +2376,6 @@ fn main() {
                 drop(s);
                 let sb = st.borrow();
                 u.set_theme(sb.settings.theme as i32);
-                if let Some(p) = ph.borrow().as_ref() { p.set_theme(sb.settings.theme as i32); }
                 if let Some(w) = ih.borrow().as_ref() { w.set_theme(sb.settings.theme as i32); }
                 refresh_status(&u, &sb);
             }
@@ -2454,25 +2692,25 @@ fn main() {
 
     // ---- plot / ideas ----
     {
-        let st = state_rc.clone(); let uw = ui_weak.clone(); let ph = plot_holder.clone(); let timer = plot_timer.clone();
+        let st = state_rc.clone(); let uw = ui_weak.clone();
         ui.on_open_plot_board(move || {
             if let Some(u) = uw.upgrade() {
                 let enabled = st.borrow().settings.plot_enabled;
                 if !enabled { u.set_show_plot_enable(true); return; }
                 if st.borrow().project_root.is_none() { alert("プロットボード", "プロットボードにはプロジェクトが必要です。プロジェクトを作成または開いてください。"); return; }
-                ensure_plot_window(&st, &uw, &ph, &timer);
+                open_plot_board(&u, &st.borrow());
             }
         });
     }
     {
-        let st = state_rc.clone(); let uw = ui_weak.clone(); let ph = plot_holder.clone(); let timer = plot_timer.clone();
+        let st = state_rc.clone(); let uw = ui_weak.clone();
         ui.on_enable_plot(move || {
             if let Some(u) = uw.upgrade() {
                 if st.borrow().project_root.is_none() { alert("プロット有効化", "プロットボードにはプロジェクトが必要です。プロジェクトを作成または開いてください。"); u.set_show_plot_enable(false); return; }
                 { let mut s = st.borrow_mut(); s.settings.plot_enabled = true; tt::save_settings(&s.settings); s.status = "プロットボードを有効化しました".into(); }
                 u.set_show_plot_enable(false);
                 let sb = st.borrow(); refresh_main(&u, &sb); drop(sb);
-                ensure_plot_window(&st, &uw, &ph, &timer);
+                open_plot_board(&u, &st.borrow());
             }
         });
     }
@@ -2481,6 +2719,7 @@ fn main() {
         ui.on_disable_plot(move || {
             if let Some(u) = uw.upgrade() {
                 { let mut s = st.borrow_mut(); s.settings.plot_enabled = false; tt::save_settings(&s.settings); s.status = "プロットを無効化しました（データは plot/ に残ります）".into(); }
+                u.set_show_plot_board(false); u.invoke_focus_editor();
                 let sb = st.borrow(); refresh_main(&u, &sb);
             }
         });

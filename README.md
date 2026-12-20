@@ -35,7 +35,7 @@ cargo run -- ../memo.md
 
 | ファイル | 内容 |
 |----------|------|
-| `src/src/bin/slint_app.rs` | Slint UI定義（MainWindow / PlotWindow / IdeaWindow）とRustグルー |
+| `src/src/bin/slint_app.rs` | Slint UI定義（MainWindow / IdeaWindow。プロットボードはMainWindow内の左右分割ペイン）とRustグルー |
 | `src/src/text_tools.rs` | 書き出し変換・全文検索・プロット逆生成・表示設定・設定ファイルなどの純粋ロジック |
 | `src/src/storage/mod.rs` | プロジェクト/章/EPUB/履歴/同期/単一ファイルの読み書き |
 | `src/src/models/mod.rs` | serdeモデル（camelCase JSON） |
